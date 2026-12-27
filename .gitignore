@@ -1,0 +1,12 @@
+# 构建产物与本地私密配置，一律不入库
+**/build/
+**/.gradle/
+**/.dart_tool/
+**/.idea/
+**/local.properties
+**/keystore.properties
+**/key.properties
+**/update.properties
+**/*.keystore
+**/*.jks
+hongguo/kotlin-tv/app/src/main/assets/guomu.apk
