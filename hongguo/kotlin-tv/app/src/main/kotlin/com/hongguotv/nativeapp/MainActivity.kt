@@ -40,6 +40,7 @@ private const val FIRST_FRAME_STALL_MILLIS = 20_000L
 private const val FIRST_FRAME_PROGRESS_WINDOW_MILLIS = 3_000L
 private const val RETURN_TO_INTERFACE_SCALE = "return_to_interface_scale"
 private const val RETURN_TO_APPEARANCE = "return_to_appearance"
+private const val REQ_LOCAL_BACKDROP = 0x5101
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MainActivity : Activity() {
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
     private var guomuInstallPending = false
     private var guomuUpdateChecked = false
     private var guomuStatusPainter: (() -> Unit)? = null
+    private var pendingBackdropAnchor: View? = null
     private var ignoreBackUntil = 0L
     private val surface get() = TvStyle.surface
     private val accent get() = TvStyle.accent
@@ -2607,7 +2609,8 @@ class MainActivity : Activity() {
             view.addView(control)
             view.setOnFocusChangeListener { _, focused ->
                 view.background = TvVisual.row(this@MainActivity, focused)
-                (view.getChildAt(0) as? TextView)?.setTextColor(TvVisual.primary)
+                // 焦点是主题色渐变实底，字要翻成深墨，别再沿用前景白字。
+                (view.getChildAt(0) as? TextView)?.setTextColor(if (focused) TvVisual.focusedValue else TvVisual.primary)
                 control.rowFocused = focused
             }
             fun describe() { view.contentDescription = "$label，${if (control.isChecked) "开启" else "关闭"}，按确定切换" }
@@ -2617,10 +2620,13 @@ class MainActivity : Activity() {
             entries += view
             return view
         }
-        lateinit var render: (Int) -> Unit
+        var renderPanel: (Int, Boolean) -> Unit = { _, _ -> }
+        /** render(index) = 切面板但不抢焦点（焦点还在左栏时用）；renderPanel(index, true) = 切完把焦点送进右侧第一行。 */
+        val render: (Int) -> Unit = { index -> renderPanel(index, false) }
         val buttons = categories.mapIndexed { index, title ->
             button(title, onClick = {
-                if (settingsGroup != index) render(index)
+                // 面板编号与分类编号分开看：果幕子页（5）挂在账户（3）下面，点账户要先回到账户面板。
+                if (settingsPanel != index) renderPanel(index, false)
                 settingsRows.getOrNull(settingsPositions[index].coerceAtMost(settingsRows.lastIndex))?.requestFocus()
             }).apply {
                 tag = "settings-category-$index"
@@ -2629,14 +2635,22 @@ class MainActivity : Activity() {
                 setPadding(dp(22), dp(10), dp(12), dp(10))
                 sidebar.addView(this, lp(-1, -2).apply { bottomMargin = dp(8) })
                 setOnFocusChangeListener { _, focused ->
-                    if (focused) render(index)
+                    // 焦点落回账户时若正在看果幕子页，不能重新渲染账户面板，否则子页刚点开就被顶回去。
+                    if (focused && settingsPanel != index && !(index == 3 && settingsPanel == 5)) render(index)
                     background = TvVisual.row(this@MainActivity, focused, settingsGroup == index, category = true)
-                    setTextColor(if (focused || settingsGroup == index) TvVisual.focusedValue else muted)
+                    // 焦点在渐变实底上要翻深墨字；只是「当前分类」不着色，字保持可读的前景字。
+                    setTextColor(
+                        when {
+                            focused -> TvVisual.focusedValue
+                            settingsGroup == index -> TvVisual.accent
+                            else -> muted
+                        },
+                    )
                 }
             }
         }
         settingsSidebar = buttons
-        render = { index ->
+        renderPanel = { index, enterRows ->
             // index 是面板编号；果幕（5）挂在「账户」（3）下面，侧栏仍高亮账户。
             settingsPanel = index
             settingsGroup = if (index == 5) 3 else index
@@ -2706,29 +2720,26 @@ class MainActivity : Activity() {
                     }
                     theme.tag = "appearance-theme"
                     lateinit var wallpaper: TextView
-                    wallpaper = setting("壁纸  ·  ${TvStyle.wallpaperLabel()}") {
-                        val options = TvStyle.wallpaperOptions
-                        tvTools.choose("壁纸", options.map { it.second }, wallpaper, { choice ->
-                            TvStyle.setWallpaper(this, options[choice].first)
-                            relaunchForAppearance()
-                        }, selected = TvStyle.wallpaperOptionIndex())
-                    }
+                    wallpaper = setting("背景图  ·  ${TvStyle.wallpaperLabel()}") { showBackdropPicker(wallpaper) }
+                    wallpaper.tag = "appearance-wallpaper"
                     lateinit var veil: TextView
-                    val steps = (0..20).map { it * 5 }
-                    veil = setting("壁纸透明度  ·  ${TvStyle.opacity}%") {
-                        tvTools.choose("壁纸透明度", steps.map { "$it%" }, veil, { choice ->
+                    val steps = TvStyle.opacitySteps
+                    veil = setting("背景透明度  ·  ${TvStyle.opacity}%") {
+                        tvTools.choose("背景透明度", steps.map { "$it%" }, veil, { choice ->
                             TvStyle.setOpacity(this, steps[choice])
                             relaunchForAppearance()
                         }, selected = steps.indexOf(TvStyle.opacity).coerceAtLeast(0))
                     }
+                    veil.tag = "appearance-opacity"
                     lateinit var accentRow: TextView
                     accentRow = setting("主题色  ·  ${TvStyle.accentLabel()}") {
                         val choices = TvStyle.accentChoices
                         tvTools.choose("主题色", choices.map { it.label }, accentRow, { choice ->
-                            TvStyle.setAccent(this, choices[choice].color)
+                            TvStyle.setAccentChoice(this, choices[choice])
                             relaunchForAppearance()
                         }, selected = TvStyle.accentChoiceIndex())
                     }
+                    accentRow.tag = "appearance-accent"
                     lateinit var scale: TextView
                     val percent = InterfaceScale.read(this)
                     scale = setting("界面缩放  ·  $percent%") {
@@ -2767,8 +2778,9 @@ class MainActivity : Activity() {
                     })
                     setting("登录与账户管理") { cloudAccount.show() }
                     setting("手机控制台 · 搜索 / 遥控 / 账户片单") { phoneConsole.show(null) }
-                    // 果幕原来是独立分类，现在收到账户里作为子菜单。
-                    setting("果幕  ·  入口、密码与安装") { render(5) }
+                    // 果幕原来是独立分类，现在收到账户里作为子菜单。点进去要把焦点送进右侧，
+                    // 不然焦点留在左栏「账户」上，再按一次确定又被切回账户面板（就是那个死循环）。
+                    setting("果幕  ·  入口、密码与安装") { renderPanel(5, true) }
                 }
                 4 -> {
                     lateinit var about: TextView
@@ -2850,7 +2862,7 @@ class MainActivity : Activity() {
                         setPadding(dp(4), dp(2), dp(4), dp(4))
                     })
                     setting("‹ 返回账户") {
-                        render(3)
+                        renderPanel(3, false)
                         settingsSidebar.getOrNull(3)?.requestFocus()
                     }
                 }
@@ -2874,13 +2886,28 @@ class MainActivity : Activity() {
                 view.nextFocusUpId = buttons.getOrNull(category - 1)?.id ?: nav[tab].id
                 view.nextFocusDownId = buttons.getOrNull(category + 1)?.id ?: view.id
                 view.background = TvVisual.row(this@MainActivity, view.hasFocus(), category == sidebarIndex, category = true)
-                view.setTextColor(if (view.hasFocus() || category == sidebarIndex) TvVisual.focusedValue else muted)
+                view.setTextColor(
+                    when {
+                        view.hasFocus() -> TvVisual.focusedValue
+                        category == sidebarIndex -> TvVisual.accent
+                        else -> muted
+                    },
+                )
             }
             nav.forEach { it.nextFocusDownId = buttons[sidebarIndex].id }
+            // 每次重建都在这里把焦点安顿好：进子页（果幕）必须把焦点送进右侧第一行，
+            // 否则焦点留在「账户」上，再按一次确定又切回账户面板 = 子页与账户互相顶来顶去。
+            if (enterRows) {
+                val target = settingsRows.firstOrNull()
+                if (target != null) {
+                    target.requestFocus()
+                    target.post { if (target.isAttachedToWindow) scroll.requestChildFocus(content, target) }
+                }
+            }
         }
-        settingsRenderer = render
+        settingsRenderer = { index -> renderPanel(index, false) }
         render(settingsPanel)
-        parent.addView(text("↑↓ 选择  ·  → 进入选项  ·  ← 返回分类  ·  返回：分类 / 顶部导航", 12f, Color.rgb(112, 122, 140)).apply { setPadding(0, dp(12), 0, 0) })
+        parent.addView(text("↑↓ 选择  ·  → 进入选项  ·  ← 返回分类  ·  返回：分类 / 顶部导航", 12f, TvStyle.muted).apply { setPadding(0, dp(12), 0, 0) })
         // 进设置先把焦点放在左侧分类：↑↓ 直接换分类，按 → 才进右侧选项。
         val appearance = if (restoreAppearanceFocus) settingsRows.firstOrNull { it.tag == "appearance-theme" } else null
         val interfaceScale = if (restoreInterfaceScaleFocus) settingsRows.firstOrNull { it.tag == "interface-scale" } else null
@@ -2890,6 +2917,9 @@ class MainActivity : Activity() {
         if (row != null) {
             row.requestFocus()
             row.post { if (row.isAttachedToWindow) scroll.requestChildFocus(content, row) }
+        } else if (settingsPanel == 5) {
+            // 果幕子页：焦点要落在右侧第一行，不能落回「账户」，否则子页会被账户面板顶掉。
+            settingsRows.firstOrNull()?.requestFocus()
         } else {
             buttons.getOrNull(settingsGroup)?.requestFocus()
         }
@@ -2899,6 +2929,67 @@ class MainActivity : Activity() {
     private fun relaunchForAppearance() {
         changingAppearance = true
         recreate()
+    }
+
+    /** 背景图选择：极光/星空/城市夜/山峦 + 本机图片 + 不用背景图。 */
+    private fun showBackdropPicker(anchor: View?) {
+        val options = TvStyle.wallpaperOptions
+        val covers = options.map { (key, _) ->
+            when (key) {
+                "local" -> if (LocalWallpaper.exists(this)) "file:${LocalWallpaper.file(this).absolutePath}" else ""
+                "none" -> ""
+                else -> "builtin:$key"
+            }
+        }
+        tvTools.choose("背景图", options.map { it.second }, anchor, { choice ->
+            val key = options[choice].first
+            if (key == "local") {
+                pickLocalBackdrop(anchor)
+            } else {
+                TvStyle.setWallpaper(this, key)
+                relaunchForAppearance()
+            }
+        }, selected = TvStyle.wallpaperOptionIndex(), covers = covers, loadCover = { view, src -> loadBackdropThumb(view, src) })
+    }
+
+    private fun loadBackdropThumb(view: ImageView, src: String) {
+        when {
+            src.startsWith("builtin:") -> {
+                val id = TvWallpapers.drawableId(src.removePrefix("builtin:"))
+                if (id != 0) view.setImageResource(id) else view.setImageDrawable(null)
+            }
+            src.startsWith("file:") -> LocalWallpaper.loadThumb(view, src.removePrefix("file:"))
+            else -> view.setImageDrawable(null)
+        }
+    }
+
+    /** 选本机图片做背景图：先要读图权限，再列电视里的图片。 */
+    private fun pickLocalBackdrop(anchor: View?) {
+        if (LocalWallpaper.hasReadAccess(this)) {
+            showLocalBackdropList(anchor)
+            return
+        }
+        pendingBackdropAnchor = anchor
+        requestPermissions(arrayOf(LocalWallpaper.readPermission()), REQ_LOCAL_BACKDROP)
+    }
+
+    private fun showLocalBackdropList(anchor: View?) {
+        val items = LocalWallpaper.candidates(this)
+        if (items.isEmpty()) {
+            tvTools.info("本地图片", "电视里没找到图片。把图片放进 Pictures / DCIM / Download 文件夹，或插上 U 盘后再试。", anchor)
+            return
+        }
+        tvTools.choose("本地图片", items.map { it.second }, anchor, { index ->
+            val path = items[index].first
+            if (LocalWallpaper.save(this, path)) {
+                TvStyle.setWallpaper(this, "local")
+                relaunchForAppearance()
+            } else {
+                tvTools.info("本地图片", "这张图没读出来，换一张试试。", anchor)
+            }
+        }, covers = items.map { "file:" + it.first }, loadCover = { view, src ->
+            LocalWallpaper.loadThumb(view, src.removePrefix("file:"))
+        })
     }
 
     private fun saveSearchDraft() {
@@ -6116,6 +6207,18 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (::updater.isInitialized) updater.onStoragePermissionResult(requestCode, grantResults)
+        if (requestCode != REQ_LOCAL_BACKDROP) return
+        val anchor = pendingBackdropAnchor
+        pendingBackdropAnchor = null
+        if (grantResults.isNotEmpty() && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+            showLocalBackdropList(anchor)
+        } else {
+            tvTools.info(
+                "本地图片",
+                "没拿到读取图片的权限，暂时看不到电视里的图片。可以再点一次「背景图 · 本地图片」并在弹窗里允许；也可以把图片拷到 Pictures 或 Download 文件夹后再试。",
+                anchor,
+            )
+        }
     }
 
     @Suppress("DEPRECATION")
