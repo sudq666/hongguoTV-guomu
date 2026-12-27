@@ -162,13 +162,17 @@ internal class PrivateUpdateSource private constructor(
 
     private data class Channel(val url: String, val auth: Boolean)
 
-    /** 通道清单：自建 CDN 优先，其次镜像资产接口，最后 GitHub 直连。 */
+    /** 通道清单：镜像资产接口优先（国内快，转发 Authorization），GitHub 直连兜底；自建 CDN 直链有则最优先。 */
     private fun channels(update: AppUpdate, assetId: Long?): List<Channel> {
         val list = ArrayList<Channel>()
         update.mirrorUrl?.let { list += Channel(it, false) }
         if (assetId != null && assetId > 0) {
             list += Channel(
                 "https://gh-proxy.com/https://api.github.com/repos/$owner/$repo/releases/assets/$assetId",
+                true,
+            )
+            list += Channel(
+                "https://ghfast.top/https://api.github.com/repos/$owner/$repo/releases/assets/$assetId",
                 true,
             )
             list += Channel(
@@ -194,7 +198,8 @@ internal class PrivateUpdateSource private constructor(
         if (UpdateFiles.verify(file, update)) return
         val part = File(file.parentFile, file.name + ".part")
         file.parentFile?.mkdirs()
-        if (part.exists() && part.length() >= update.size) part.delete()
+        // 残留的部分下载只在片段明显偏大、或本就不完整时清理；正常断点保留以便续传。
+        if (part.exists() && (part.length() >= update.size || part.length() <= 0L)) part.delete()
         val id = assetId(update)
         var last: IOException? = null
         for (channel in channels(update, id)) {
@@ -209,6 +214,8 @@ internal class PrivateUpdateSource private constructor(
                 return
             } catch (error: IOException) {
                 if (error.message == "下载已取消") throw error
+                // 校验不过 / 长度异常：清掉残片，下一通道从头重下，避免坏片段续传污染整包。
+                if (part.exists() && !UpdateFiles.verify(part, update)) part.delete()
                 last = error
             }
         }

@@ -178,7 +178,9 @@ class LeftRailNavigationTest {
                 activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
                 ShadowLooper.idleMainLooper()
             }
-            for (tab in listOf(0, 8, 1, 7, 2, 3, 6)) {
+            // 设置（tab 6）停在侧栏焦点时，返回先回到首页，不弹退出确认窗；
+            // 其它栏目停在侧栏焦点上时，返回才走退出二次确认。
+            for (tab in listOf(0, 8, 1, 7, 2, 3)) {
                 field(activity, "tab").setInt(activity, tab)
                 shell.select(tab)
                 shell.navigation[tab].requestFocus()
@@ -191,6 +193,15 @@ class LeftRailNavigationTest {
                 assertTrue("Cancel retains destination $tab", shell.navigation[tab].hasFocus())
                 assertEquals(tab, field(activity, "tab").getInt(activity))
             }
+            // 设置侧栏焦点按返回：回首页，不弹退出窗，焦点落首页。
+            field(activity, "tab").setInt(activity, 6)
+            shell.select(6)
+            shell.navigation[6].requestFocus()
+            back()
+            val noExitDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+            assertFalse("Settings rail back returns home without exit dialog", noExitDialog.isShowing)
+            assertEquals(0, field(activity, "tab").getInt(activity))
+            assertTrue(shell.navigation[0].hasFocus())
             shell.navigation[6].requestFocus()
             shell.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
             assertEquals("扫码", (shell.findFocus() as TextView).text.toString())

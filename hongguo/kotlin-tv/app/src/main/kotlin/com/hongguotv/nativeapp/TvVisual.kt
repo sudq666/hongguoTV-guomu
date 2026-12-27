@@ -28,10 +28,10 @@ internal object TvVisual {
         dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(TvStyle.text)
         val titleId = context.resources.getIdentifier("alertTitle", "id", "android")
         if (titleId != 0) dialog.findViewById<TextView>(titleId)?.setTextColor(TvStyle.text)
-        val buttonBackground = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
-            intArrayOf(TvStyle.accent, TvStyle.raised),
-        )
+        // 焦点按钮：跟随当前主题色渐变实底 + 深墨字；未聚焦用面板强态。焦点色随主题联动，
+        // 不再写死浅蓝灰。
+        val focused = TvStyle.focus(context, 10)
+        val idle = TvStyle.shape(context, TvStyle.raised, TvStyle.outline, 10)
         val buttonText = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
             intArrayOf(TvStyle.onAccent, TvStyle.text),
@@ -39,7 +39,10 @@ internal object TvVisual {
         for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
             dialog.getButton(which)?.apply {
                 setTextColor(buttonText)
-                backgroundTintList = buttonBackground
+                background = if (hasFocus()) focused else idle
+                setOnFocusChangeListener { view, _ ->
+                    view.background = if (view.hasFocus()) focused else idle
+                }
             }
         }
         dialog.window?.setBackgroundDrawable(panel(context, modal = true))

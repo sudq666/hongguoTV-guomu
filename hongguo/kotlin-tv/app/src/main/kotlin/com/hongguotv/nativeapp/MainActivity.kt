@@ -5996,8 +5996,13 @@ class MainActivity : Activity() {
             showCatalog()
             return
         }
-        // Navigation is the outermost level on every page, including the scan action.
+        // 焦点退到侧栏「设置」时，返回键先回到首页（导航首项），不弹退出确认窗；
+        // 其它栏目停在侧栏焦点上时，返回才走退出二次确认。
         if (screen == "catalog" && catalogShell?.hasNavigationFocus == true) {
+            if (tab == 6 && nav.getOrNull(6)?.hasFocus() == true) {
+                switchTab(0)
+                return
+            }
             confirmExit()
             return
         }

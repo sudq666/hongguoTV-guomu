@@ -12,7 +12,7 @@ import android.view.View
 import kotlin.math.min
 
 /**
- * 侧栏顶部的红果标识：苹果轮廓 + 播放三角，只用描边、内部镂空。
+ * 侧栏顶部的红果标识：外层电视框 + 苹果轮廓 + 播放三角，只用描边、内部镂空。
  *
  * 不用 16:9 品牌长标 PNG：侧栏太窄，字标读不出来只剩一块暖色实心方块。
  * 颜色直接取主题色（accent → accent2 渐变），换主题色即时变色、不换图、不涨包体；
@@ -26,6 +26,8 @@ internal class BrandMarkView(context: Context) : View(context) {
     }
 
     private val shape = Path().apply {
+        // 外层电视框：圆角矩形描边。
+        addRoundRect(4f, 4f, 96f, 96f, 10f, 10f, Path.Direction.CW)
         // 苹果本体：顶部中间下凹，左右两个圆弧肩。
         moveTo(50f, 30f)
         cubicTo(42f, 21f, 30f, 19f, 24f, 27f)
@@ -76,7 +78,7 @@ internal class BrandMarkView(context: Context) : View(context) {
         pen.shader = LinearGradient(
             0f, 0f, 100f, 100f, intArrayOf(start, end), null, Shader.TileMode.CLAMP,
         )
-        val outline = side * 0.034f
+        val outline = side * 0.028f
         // 三层描边叠出柔和光晕，比霓虹弱很多。
         for ((widthFactor, alpha) in listOf(3.6f to 12, 2.1f to 20, 1f to 255)) {
             pen.strokeWidth = outline * widthFactor
