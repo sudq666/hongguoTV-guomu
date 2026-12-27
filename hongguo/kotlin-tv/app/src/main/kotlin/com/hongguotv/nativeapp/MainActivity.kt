@@ -2579,8 +2579,11 @@ class MainActivity : Activity() {
                 focusStyle(this)
                 setPadding(dp(20), dp(8), dp(18), dp(8))
                 background = TvVisual.row(this@MainActivity, false)
+                setTextColor(TvVisual.primary)
                 setOnFocusChangeListener { _, focused ->
                     background = TvVisual.row(this@MainActivity, focused)
+                    // 焦点是主题色渐变实底，字要翻成深墨，别再沿用前景白字。
+                    setTextColor(if (focused) TvVisual.focusedValue else TvVisual.primary)
                     invalidate()
                 }
                 setOnClickListener { action() }
