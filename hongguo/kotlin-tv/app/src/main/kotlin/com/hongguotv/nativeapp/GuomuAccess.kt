@@ -190,7 +190,7 @@ internal object GuomuPinDialog {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(26), dp(24), dp(26), dp(22))
             minimumWidth = dp(322)
-            background = TvStyle.shape(activity, TvStyle.surface, TvStyle.outline, radius = 12)
+            background = TvStyle.modal(activity, radius = 14)
         }
 
         panel.addView(ink(title, 21f).apply {
@@ -210,7 +210,7 @@ internal object GuomuPinDialog {
                 gravity = Gravity.CENTER
                 textSize = 17f
                 setTextColor(TvStyle.text)
-                background = TvStyle.shape(activity, TvStyle.raised, TvStyle.outline, radius = 9)
+                background = TvStyle.shape(activity, TvStyle.keyFill, TvStyle.modalOutline, radius = 9)
             }
         }
         dots.forEach { dotsRow.addView(it, LinearLayout.LayoutParams(dp(42), dp(46)).apply {
@@ -251,7 +251,7 @@ internal object GuomuPinDialog {
                 pin = ""
                 paintDots()
                 feedback.text = "密码不正确，请重新输入"
-                feedback.setTextColor(Color.parseColor("#FFFF8F7A"))
+                feedback.setTextColor(TvStyle.danger)
             }
         }
         fun appendDigit(digit: Char) {
@@ -278,11 +278,11 @@ internal object GuomuPinDialog {
                 isFocusableInTouchMode = false
                 isClickable = true
                 contentDescription = if (label.all { it.isDigit() }) "数字 $label" else label
-                background = TvStyle.card(activity, false)
+                background = TvStyle.shape(activity, TvStyle.keyFill, TvStyle.modalOutline, radius = 10)
                 setOnFocusChangeListener { view, focused ->
                     val keyView = view as TextView
                     keyView.background = TvStyle.card(activity, focused)
-                    keyView.setTextColor(if (focused) Color.WHITE else color)
+                    keyView.setTextColor(if (focused) TvStyle.onAccent else color)
                     keyView.invalidate()
                 }
                 setOnClickListener { action() }
@@ -300,7 +300,7 @@ internal object GuomuPinDialog {
             labels.forEach { label ->
                 val color = when (label) {
                     "取消" -> TvStyle.muted
-                    "删除" -> Color.parseColor("#FFFFB09D")
+                    "删除" -> TvStyle.danger
                     else -> TvStyle.text
                 }
                 val view = key(label, color) {
@@ -311,7 +311,7 @@ internal object GuomuPinDialog {
                     }
                 }
                 keys += view
-                line.addView(view, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                line.addView(view, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                     leftMargin = dp(3)
                     rightMargin = dp(3)
                     topMargin = dp(3)
