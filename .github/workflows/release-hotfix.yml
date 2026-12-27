@@ -1,0 +1,71 @@
+name: 热修出包
+
+on:
+  workflow_dispatch:
+    inputs:
+      versionCode:
+        description: "versionCode（必须大于已装 260000021）"
+        type: string
+        default: "260000022"
+      versionName:
+        description: "versionName"
+        type: string
+        default: "1.0.8"
+      tag:
+        description: "Release 标签"
+        type: string
+        default: "release-1.0.8"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: release-hotfix
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      HONGGUOTV_VERSION_CODE: ${{ inputs.versionCode || '260000022' }}
+      HONGGUOTV_VERSION_NAME: ${{ inputs.versionName || '1.0.8' }}
+      RELEASE_TAG: ${{ inputs.tag || 'release-1.0.8' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 准备 JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 准备 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.7"
+          channel: stable
+          cache: true
+
+      - name: 准备 Android SDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > guomu/android/local.properties
+
+      - name: 出包并发布
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/release-hotfix.sh
+
+      - name: 失败时开 issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --title "热修出包失败 $(date +%F)" \
+            --body "运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          版本：${{ env.HONGGUOTV_VERSION_NAME }} (${{ env.HONGGUOTV_VERSION_CODE }}) / ${{ env.RELEASE_TAG }}"
