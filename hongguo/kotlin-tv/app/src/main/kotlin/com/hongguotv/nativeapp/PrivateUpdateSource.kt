@@ -147,6 +147,9 @@ internal class PrivateUpdateSource private constructor(
         // 自建 CDN 直链：必须是 https，且只信任我们自己的分发域名，防止被塞入任意地址。
         val mirror = field(notes, "apk")
             ?.takeIf { it.startsWith("https://") && DOWNLOAD_HOSTS.any { host -> it.contains("//$host/") } }
+        // 浏览器下载直链（GitHub 标准资产路径），镜像只做前缀，不碰 api 资产接口这一跳。
+        val browserDownload = apk.optString("browser_download_url")
+            .takeIf { it.startsWith("https://") && it.contains("//github.com/") }
         AppUpdate(
             versionCode = versionCode,
             versionName = versionName,
@@ -157,42 +160,29 @@ internal class PrivateUpdateSource private constructor(
             sha256 = sha256,
             notes = notes,
             mirrorUrl = mirror,
+            assetUrl = browserDownload,
         )
     }
 
     private data class Channel(val url: String, val auth: Boolean)
 
-    /** 通道清单：镜像资产接口优先（国内快，转发 Authorization），GitHub 直连兜底；自建 CDN 直链有则最优先。 */
-    private fun channels(update: AppUpdate, assetId: Long?): List<Channel> {
+    /**
+     * 通道清单：照搬 StarScout 实测可用的下载形态——
+     * 资产用浏览器下载直链（github.com/.../releases/download/...），镜像只做前缀；
+     * 不经过 api.github.com 的资产接口。自建 CDN 直链有则最优先。
+     * 鉴权只在直连 github.com 下载端点时带（私有仓库）；镜像域名不携带 token。
+     */
+    private fun channels(update: AppUpdate): List<Channel> {
         val list = ArrayList<Channel>()
         update.mirrorUrl?.let { list += Channel(it, false) }
-        if (assetId != null && assetId > 0) {
-            list += Channel(
-                "https://gh-proxy.com/https://api.github.com/repos/$owner/$repo/releases/assets/$assetId",
-                true,
-            )
-            list += Channel(
-                "https://ghfast.top/https://api.github.com/repos/$owner/$repo/releases/assets/$assetId",
-                true,
-            )
-            list += Channel(
-                "https://api.github.com/repos/$owner/$repo/releases/assets/$assetId",
-                true,
-            )
-        }
+        val direct = update.assetUrl
+            ?: "https://github.com/$owner/$repo/releases/download/${update.tag}/${update.fileName}"
+        list += Channel("https://gh-proxy.com/$direct", false)
+        list += Channel("https://ghproxy.net/$direct", false)
+        // 直连 github.com 下载端点：私有仓库，必须带令牌；GitHub 对下载端点先签发签名 S3/Azure 直链。
+        list += Channel(direct, true)
         return list
     }
-
-    private fun assetId(update: AppUpdate): Long? = runCatching {
-        viaRoutes("releases/latest") { response ->
-            val assets = JSONObject(response.body?.string().orEmpty()).optJSONArray("assets")
-            (0 until (assets?.length() ?: 0))
-                .map { assets!!.getJSONObject(it) }
-                .firstOrNull { it.optString("name") == update.fileName }
-                ?.optLong("id")
-                ?: 0L
-        }
-    }.getOrNull()
 
     override fun download(update: AppUpdate, file: File, progress: (Int) -> Unit) {
         if (UpdateFiles.verify(file, update)) return
@@ -200,9 +190,8 @@ internal class PrivateUpdateSource private constructor(
         file.parentFile?.mkdirs()
         // 残留的部分下载只在片段明显偏大、或本就不完整时清理；正常断点保留以便续传。
         if (part.exists() && (part.length() >= update.size || part.length() <= 0L)) part.delete()
-        val id = assetId(update)
         var last: IOException? = null
-        for (channel in channels(update, id)) {
+        for (channel in channels(update)) {
             if (Thread.currentThread().isInterrupted) throw IOException("下载已取消")
             try {
                 stream(channel, update, part, progress)
@@ -228,6 +217,7 @@ internal class PrivateUpdateSource private constructor(
         val builder = Request.Builder()
             .url(channel.url)
             .header("User-Agent", "HongguoTV-Private-Updater")
+            .header("Accept", "application/octet-stream")
             .header("Cache-Control", "no-cache")
         if (channel.auth) builder.header("Authorization", "Bearer $token")
         if (offset > 0) builder.header("Range", "bytes=$offset-")
