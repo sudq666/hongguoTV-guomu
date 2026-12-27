@@ -115,8 +115,8 @@ internal class SearchSuggestionsView(
                     minHeight = if (grid) maxOf(dp(76), (paint.fontSpacing * 2).toInt() + paddingTop + paddingBottom + dp(4)) else dp(36)
                     background = if (grid) TvStyle.shape(context, TvStyle.surface, TvStyle.outline) else TvStyle.card(context, false)
                     setOnFocusChangeListener { _, focus ->
-                        background = if (grid) TvStyle.shape(context, if (focus) TvStyle.text else TvStyle.surface, if (focus) TvStyle.text else TvStyle.outline) else TvStyle.card(context, focus)
-                        setTextColor(if (grid && focus) TvStyle.background else TvStyle.text)
+                        background = if (grid) TvStyle.shape(context, if (focus) TvStyle.accent else TvStyle.surface, if (focus) TvStyle.accent else TvStyle.outline) else TvStyle.card(context, focus)
+                        setTextColor(TvStyle.text)
                     }
                     setOnClickListener { search(value) }
                 }

@@ -42,16 +42,19 @@ internal class CatalogShell(
     init {
         val compact = resources.configuration.screenHeightDp < 480
         orientation = HORIZONTAL
-        setBackgroundColor(TvStyle.background)
-        rail.setPadding(dp(12), dp(if (compact) 12 else 20), dp(12), dp(if (compact) 12 else 16))
-        rail.setBackgroundColor(TvStyle.background)
+        // 侧栏和主体都透出底层壁纸，玻璃观感靠半透明面板叠加。
+        setBackgroundColor(Color.TRANSPARENT)
+        rail.setPadding(dp(10), dp(if (compact) 10 else 16), dp(10), dp(if (compact) 12 else 16))
+        rail.setBackgroundColor(Color.TRANSPARENT)
         rail.addView(ImageView(context).apply {
-            setImageResource(R.drawable.brand_mark)
+            // 电视桌面用 16:9 长标；这里铺满侧栏宽度，高度随比例自适应。
+            setImageResource(R.drawable.brand_long)
             scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
             contentDescription = "红果TV"
             isFocusable = false
             (drawable as? android.graphics.drawable.BitmapDrawable)?.isFilterBitmap = true
-        }, LayoutParams(-1, dp(if (compact) 40 else 56)).apply { bottomMargin = dp(if (compact) 12 else 24) })
+        }, LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 10 else 16) })
         destinations.forEach { (index, label) ->
             if (index == 9) rail.addView(Space(context), LayoutParams(1, 0, 1f))
             val button = TextView(context).apply {
@@ -97,10 +100,14 @@ internal class CatalogShell(
 
     private fun paintNavigation(button: TextView) {
         val focused = button.hasFocus()
-        val ink = if (focused) TvStyle.background else if (button.isSelected) TvStyle.accent else TvStyle.muted
-        button.background = TvStyle.shape(context,
-            if (focused) TvStyle.text else if (button.isSelected) TvStyle.raised else Color.TRANSPARENT,
-            radius = 12)
+        // 焦点/选中一律用主题色：焦点实底白字，选中半透明实底 + 主题色文字。
+        val ink = if (focused) Color.WHITE else if (button.isSelected) TvStyle.accent else TvStyle.muted
+        button.background = TvStyle.shape(
+            context,
+            if (focused) TvStyle.accent else if (button.isSelected) TvStyle.accentFill else Color.TRANSPARENT,
+            if (button.isSelected && !focused) TvStyle.accent else Color.TRANSPARENT,
+            radius = 12,
+        )
         button.setTextColor(ink)
         button.typeface = if (button.isSelected || focused) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         (button.compoundDrawables[0] as? TvGlyph)?.let { it.ink = ink; it.invalidateSelf() }

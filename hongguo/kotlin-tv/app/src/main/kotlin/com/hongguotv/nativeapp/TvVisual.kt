@@ -55,17 +55,18 @@ internal object TvVisual {
 
     fun row(context: Context, focused: Boolean, selected: Boolean = false, category: Boolean = false): Drawable =
         TvStyle.shape(context,
-            if (focused) TvStyle.raised else if (selected || category) TvStyle.surface else Color.TRANSPARENT,
-            if (focused) TvStyle.text else if (selected) TvStyle.accent else Color.TRANSPARENT,
+            if (focused) TvStyle.accentFill else if (selected || category) TvStyle.surface else Color.TRANSPARENT,
+            if (focused || selected) TvStyle.accent else Color.TRANSPARENT,
             radius = 7)
 
     fun tab(context: Context, focused: Boolean, selected: Boolean): Drawable =
         TvStyle.shape(context,
-            if (focused) TvStyle.raised else if (selected) TvStyle.surface else Color.TRANSPARENT,
-            if (focused) TvStyle.text else if (selected) TvStyle.accent else Color.TRANSPARENT,
+            if (focused) TvStyle.accentFill else if (selected) TvStyle.surface else Color.TRANSPARENT,
+            if (focused || selected) TvStyle.accent else Color.TRANSPARENT,
             radius = 7)
 
-    fun backdrop(context: Context): Drawable = android.graphics.drawable.ColorDrawable(TvStyle.background)
+    /** 窗口最底层：壁纸 + 压暗层，供根容器使用。 */
+    fun backdrop(context: Context): Drawable = TvBackdrop(context)
 
 }
 
@@ -112,7 +113,7 @@ internal class SettingsSwitch(context: Context) : Switch(context) {
         if (rowFocused) {
             ink.style = Paint.Style.STROKE
             ink.strokeWidth = d
-            ink.color = TvVisual.focusedValue
+            ink.color = TvVisual.accent
             canvas.drawRoundRect(RectF(d / 2, top + d / 2, width - d / 2, top + h - d / 2), h / 2, h / 2, ink)
             ink.style = Paint.Style.FILL
         }

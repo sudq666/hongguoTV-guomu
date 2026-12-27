@@ -103,8 +103,8 @@ internal class TvSearchPanel(
             setPadding(dp(4), dp(6), dp(4), dp(6))
             background = TvStyle.card(context, false)
             setOnFocusChangeListener { _, focused ->
-                background = TvStyle.shape(context, if (focused) TvStyle.text else TvStyle.surface, radius = 5)
-                setTextColor(if (focused) TvStyle.background else TvStyle.text)
+                background = TvStyle.shape(context, if (focused) TvStyle.accent else TvStyle.surface, if (focused) TvStyle.accent else TvStyle.outline, radius = 5)
+                setTextColor(TvStyle.text)
             }
             setOnClickListener(click)
         }
@@ -225,7 +225,7 @@ internal class TvSearchPanel(
         val resultColumn = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(16))
-            background = TvStyle.shape(context, TvStyle.background, radius = 16)
+            background = TvStyle.shape(context, TvStyle.surface, radius = 16)
         }
         editor.addView(resultColumn, LayoutParams(0, -1, 1f))
         val words = LinearLayout(context).apply { orientation = VERTICAL }

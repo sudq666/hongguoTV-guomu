@@ -39,6 +39,7 @@ private const val PLAYBACK_PREPARATION_MILLIS = 20_000L
 private const val FIRST_FRAME_STALL_MILLIS = 20_000L
 private const val FIRST_FRAME_PROGRESS_WINDOW_MILLIS = 3_000L
 private const val RETURN_TO_INTERFACE_SCALE = "return_to_interface_scale"
+private const val RETURN_TO_APPEARANCE = "return_to_appearance"
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MainActivity : Activity() {
@@ -449,11 +450,16 @@ class MainActivity : Activity() {
     private var startupApplied = false
     private var changingInterfaceScale = false
     private var restoreInterfaceScaleFocus = false
+    private var changingAppearance = false
+    private var restoreAppearanceFocus = false
     private var settingsAccountStatus: TextView? = null
     private var settingsGroup = 0
+        // 侧栏分类；果幕作为账户下的子页，侧栏仍停在「账户」。
+    private var settingsPanel = 0
     private val settingsPositions = IntArray(6)
     private var settingsSidebar = emptyList<View>()
     private var settingsRows = emptyList<View>()
+    private var settingsRenderer: ((Int) -> Unit)? = null
     private var page = 1
     private var query = ""
     private var catalog = emptyList<Series>()
@@ -797,6 +803,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (changingInterfaceScale) outState.putBoolean(RETURN_TO_INTERFACE_SCALE, true)
+        if (changingAppearance) outState.putBoolean(RETURN_TO_APPEARANCE, true)
     }
 
     // 启动入口：创建根容器，初始化账户、更新和媒体控制，再异步读取本机记录。
@@ -805,8 +812,16 @@ class MainActivity : Activity() {
         if (state?.getBoolean(RETURN_TO_INTERFACE_SCALE) == true) {
             tab = 6
             settingsGroup = 2
+            settingsPanel = 2
             startupApplied = true
             restoreInterfaceScaleFocus = true
+        }
+        if (state?.getBoolean(RETURN_TO_APPEARANCE) == true) {
+            tab = 6
+            settingsGroup = 2
+            settingsPanel = 2
+            startupApplied = true
+            restoreAppearanceFocus = true
         }
         TvStyle.load(this)
         ContentRepository.deviceStore = PreferencesPlayerDeviceStore(
@@ -1111,7 +1126,7 @@ class MainActivity : Activity() {
         leaveCollection()
         tabState[tab] = CatalogState(page, catalog, hasMore, ranking)
         tabFocus[tab] = catalogFocus
-        if (next == 6) { settingsGroup = 0; settingsPositions[0] = 0 }
+        if (next == 6) { settingsGroup = 0; settingsPanel = 0; settingsPositions[0] = 0 }
         tab = next
         val saved = tabState[next]
         page = saved?.page ?: 1
@@ -1319,7 +1334,7 @@ class MainActivity : Activity() {
             guomuEnabled = GuomuAccess.isEnabled(this),
         ) { next -> switchTab(next) }.also {
             root.removeAllViews()
-            root.setBackgroundColor(TvStyle.background)
+            root.background = TvBackdrop(this)
             root.addView(it, FrameLayout.LayoutParams(-1, -1))
             catalogShell = it
         }
@@ -2552,7 +2567,7 @@ class MainActivity : Activity() {
         }
         scroll.addView(content, android.widget.FrameLayout.LayoutParams(-1, -2))
         layout.addView(scroll, lp(0, -1).apply { weight = 1f })
-        val categories = listOf("检查更新", "播放", "外观与操作", "账户", "关于应用", "果幕")
+        val categories = listOf("检查更新", "播放", "外观与操作", "账户", "关于应用")
         val entries = mutableListOf<View>()
         fun setting(label: String, action: () -> Unit): TextView {
             val view = SettingsValueView(this).apply {
@@ -2622,12 +2637,15 @@ class MainActivity : Activity() {
         }
         settingsSidebar = buttons
         render = { index ->
-            settingsGroup = index
+            // index 是面板编号；果幕（5）挂在「账户」（3）下面，侧栏仍高亮账户。
+            settingsPanel = index
+            settingsGroup = if (index == 5) 3 else index
             entries.clear()
             settingsAccountStatus = null
             content.removeAllViews()
             scroll.scrollTo(0, 0)
-            content.addView(text(categories[index], 20f).apply { setTypeface(null, Typeface.BOLD) })
+            val heading = if (index == 5) "账户  ·  果幕" else categories[index]
+            content.addView(text(heading, 20f).apply { setTypeface(null, Typeface.BOLD) })
             content.addView(View(this).apply { setBackgroundColor(TvStyle.outline) }, lp(-1, dp(1)).apply { topMargin = dp(12); bottomMargin = dp(10) })
             when (index) {
                 0 -> {
@@ -2680,12 +2698,36 @@ class MainActivity : Activity() {
                 }
                 2 -> {
                     lateinit var theme: TextView
-                    theme = setting("界面主题  ·  ${TvStyle.current.label}") {
-                        tvTools.choose("界面主题", TvStyle.themes.map { it.label }, theme, { choice ->
+                    theme = setting("外观主题  ·  ${TvStyle.current.label}") {
+                        tvTools.choose("外观主题", TvStyle.themes.map { it.label }, theme, { choice ->
                             TvStyle.select(this, TvStyle.themes[choice])
-                            catalogShell = null
-                            showCatalog()
+                            relaunchForAppearance()
                         }, selected = TvStyle.themes.indexOf(TvStyle.current))
+                    }
+                    theme.tag = "appearance-theme"
+                    lateinit var wallpaper: TextView
+                    wallpaper = setting("壁纸  ·  ${TvStyle.wallpaperLabel()}") {
+                        val options = TvStyle.wallpaperOptions
+                        tvTools.choose("壁纸", options.map { it.second }, wallpaper, { choice ->
+                            TvStyle.setWallpaper(this, options[choice].first)
+                            relaunchForAppearance()
+                        }, selected = TvStyle.wallpaperOptionIndex())
+                    }
+                    lateinit var veil: TextView
+                    val steps = (0..20).map { it * 5 }
+                    veil = setting("壁纸透明度  ·  ${TvStyle.opacity}%") {
+                        tvTools.choose("壁纸透明度", steps.map { "$it%" }, veil, { choice ->
+                            TvStyle.setOpacity(this, steps[choice])
+                            relaunchForAppearance()
+                        }, selected = steps.indexOf(TvStyle.opacity).coerceAtLeast(0))
+                    }
+                    lateinit var accentRow: TextView
+                    accentRow = setting("主题色  ·  ${TvStyle.accentLabel()}") {
+                        val choices = TvStyle.accentChoices
+                        tvTools.choose("主题色", choices.map { it.label }, accentRow, { choice ->
+                            TvStyle.setAccent(this, choices[choice].color)
+                            relaunchForAppearance()
+                        }, selected = TvStyle.accentChoiceIndex())
                     }
                     lateinit var scale: TextView
                     val percent = InterfaceScale.read(this)
@@ -2725,6 +2767,8 @@ class MainActivity : Activity() {
                     })
                     setting("登录与账户管理") { cloudAccount.show() }
                     setting("手机控制台 · 搜索 / 遥控 / 账户片单") { phoneConsole.show(null) }
+                    // 果幕原来是独立分类，现在收到账户里作为子菜单。
+                    setting("果幕  ·  入口、密码与安装") { render(5) }
                 }
                 4 -> {
                     lateinit var about: TextView
@@ -2805,36 +2849,56 @@ class MainActivity : Activity() {
                     content.addView(text("开启需要输入密码，关闭不需要。忘记密码时可先关闭开关，再重新设置。", 13f, muted).apply {
                         setPadding(dp(4), dp(2), dp(4), dp(4))
                     })
+                    setting("‹ 返回账户") {
+                        render(3)
+                        settingsSidebar.getOrNull(3)?.requestFocus()
+                    }
                 }
             }
             settingsRows = entries.toList()
+            val sidebarIndex = settingsGroup
             settingsRows.forEachIndexed { position, view ->
-                view.nextFocusLeftId = buttons[index].id
+                view.nextFocusLeftId = buttons[sidebarIndex].id
                 view.nextFocusRightId = view.id
                 view.nextFocusUpId = settingsRows.getOrNull(position - 1)?.id ?: nav[tab].id
                 view.nextFocusDownId = settingsRows.getOrNull(position + 1)?.id ?: view.id
                 val paint = view.onFocusChangeListener
                 view.setOnFocusChangeListener { target, focused ->
                     paint?.onFocusChange(target, focused)
-                    if (focused) settingsPositions[index] = position
+                    if (focused) settingsPositions[sidebarIndex] = position
                 }
             }
             buttons.forEachIndexed { category, view ->
-                view.nextFocusRightId = settingsRows[settingsPositions[index].coerceAtMost(settingsRows.lastIndex)].id
+                view.nextFocusRightId = settingsRows[settingsPositions[sidebarIndex]
+                    .coerceIn(0, settingsRows.lastIndex)].id
                 view.nextFocusUpId = buttons.getOrNull(category - 1)?.id ?: nav[tab].id
                 view.nextFocusDownId = buttons.getOrNull(category + 1)?.id ?: view.id
-                view.background = TvVisual.row(this@MainActivity, view.hasFocus(), category == index, category = true)
-                view.setTextColor(if (view.hasFocus() || category == index) TvVisual.focusedValue else muted)
+                view.background = TvVisual.row(this@MainActivity, view.hasFocus(), category == sidebarIndex, category = true)
+                view.setTextColor(if (view.hasFocus() || category == sidebarIndex) TvVisual.focusedValue else muted)
             }
-            nav.forEach { it.nextFocusDownId = buttons[index].id }
+            nav.forEach { it.nextFocusDownId = buttons[sidebarIndex].id }
         }
-        render(settingsGroup)
+        settingsRenderer = render
+        render(settingsPanel)
         parent.addView(text("↑↓ 选择  ·  → 进入选项  ·  ← 返回分类  ·  返回：分类 / 顶部导航", 12f, Color.rgb(112, 122, 140)).apply { setPadding(0, dp(12), 0, 0) })
-        val scale = if (restoreInterfaceScaleFocus) settingsRows.firstOrNull { it.tag == "interface-scale" } else null
+        // 进设置先把焦点放在左侧分类：↑↓ 直接换分类，按 → 才进右侧选项。
+        val appearance = if (restoreAppearanceFocus) settingsRows.firstOrNull { it.tag == "appearance-theme" } else null
+        val interfaceScale = if (restoreInterfaceScaleFocus) settingsRows.firstOrNull { it.tag == "interface-scale" } else null
+        restoreAppearanceFocus = false
         restoreInterfaceScaleFocus = false
-        val focused = scale ?: settingsRows.getOrNull(settingsPositions[settingsGroup].coerceAtMost(settingsRows.lastIndex))
-        focused?.requestFocus()
-        scale?.post { if (scale.isAttachedToWindow) scroll.requestChildFocus(content, scale) }
+        val row = appearance ?: interfaceScale
+        if (row != null) {
+            row.requestFocus()
+            row.post { if (row.isAttachedToWindow) scroll.requestChildFocus(content, row) }
+        } else {
+            buttons.getOrNull(settingsGroup)?.requestFocus()
+        }
+    }
+
+    /** 外观项改动后重建界面，让壁纸与面板透明度立即生效，并回到「外观与操作」。 */
+    private fun relaunchForAppearance() {
+        changingAppearance = true
+        recreate()
     }
 
     private fun saveSearchDraft() {
@@ -5851,6 +5915,12 @@ class MainActivity : Activity() {
             return
         }
         if (screen == "catalog" && tab == 6) {
+            if (settingsPanel == 5 && settingsRows.any { it.hasFocus() }) {
+                // 果幕是账户的子页，返回键先退回账户。
+                settingsRenderer?.invoke(3)
+                settingsSidebar.getOrNull(3)?.requestFocus()
+                return
+            }
             if (settingsRows.any { it.hasFocus() }) { settingsSidebar.getOrNull(settingsGroup)?.requestFocus(); return }
             if (settingsSidebar.any { it.hasFocus() }) { nav[6].requestFocus(); return }
         }
