@@ -16,12 +16,12 @@ internal object TvVisual {
     val accent get() = TvStyle.accent
     val value get() = TvStyle.muted
     val primary get() = TvStyle.text
-    val focusedValue get() = TvStyle.text
 
-    fun panel(context: Context, modal: Boolean = false) = TvStyle.shape(
-        context, TvStyle.surface,
-        if (modal) TvStyle.outline else Color.TRANSPARENT, radius = 10,
-    )
+    /** 焦点落在主题色渐变上时，字要翻成深墨（StarScout 的 #04121a）。 */
+    val focusedValue get() = TvStyle.onAccent
+
+    fun panel(context: Context, modal: Boolean = false): Drawable =
+        if (modal) TvStyle.glass(context, 14) else TvStyle.glass(context, 14)
 
     fun styleAlertDialog(dialog: AlertDialog) {
         val context = dialog.context
@@ -30,11 +30,15 @@ internal object TvVisual {
         if (titleId != 0) dialog.findViewById<TextView>(titleId)?.setTextColor(TvStyle.text)
         val buttonBackground = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
-            intArrayOf(TvStyle.raised, TvStyle.surface),
+            intArrayOf(TvStyle.accent, TvStyle.raised),
+        )
+        val buttonText = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(TvStyle.onAccent, TvStyle.text),
         )
         for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
             dialog.getButton(which)?.apply {
-                setTextColor(TvStyle.text)
+                setTextColor(buttonText)
                 backgroundTintList = buttonBackground
             }
         }
@@ -53,17 +57,21 @@ internal object TvVisual {
         dialog.window?.setDimAmount(.6f)
     }
 
+    /** 设置行/侧栏分类：焦点 = 主题色渐变实底；选中但未聚焦 = 面板强态。 */
     fun row(context: Context, focused: Boolean, selected: Boolean = false, category: Boolean = false): Drawable =
-        TvStyle.shape(context,
-            if (focused) TvStyle.accentFill else if (selected || category) TvStyle.surface else Color.TRANSPARENT,
-            if (focused || selected) TvStyle.accent else Color.TRANSPARENT,
-            radius = 7)
+        when {
+            focused -> TvStyle.focus(context, 10)
+            selected -> TvStyle.shape(context, TvStyle.raised, TvStyle.outline, radius = 10)
+            category -> TvStyle.shape(context, Color.TRANSPARENT, Color.TRANSPARENT, radius = 10)
+            else -> TvStyle.shape(context, TvStyle.surface, TvStyle.outline, radius = 10)
+        }
 
     fun tab(context: Context, focused: Boolean, selected: Boolean): Drawable =
-        TvStyle.shape(context,
-            if (focused) TvStyle.accentFill else if (selected) TvStyle.surface else Color.TRANSPARENT,
-            if (focused || selected) TvStyle.accent else Color.TRANSPARENT,
-            radius = 7)
+        if (focused) TvStyle.focus(context, 10) else TvStyle.shape(
+            context,
+            if (selected) TvStyle.raised else Color.TRANSPARENT,
+            if (selected) TvStyle.outline else Color.TRANSPARENT,
+            radius = 10)
 
     /** 窗口最底层：壁纸 + 压暗层，供根容器使用。 */
     fun backdrop(context: Context): Drawable = TvBackdrop(context)
@@ -86,10 +94,13 @@ internal class SettingsValueView(context: Context) : TextView(context) {
         val title = TextUtils.ellipsize(parts[0], android.text.TextPaint(ink),
             (available - valueWidth - gap).coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
         val baseline = height / 2f - (ink.fontMetrics.ascent + ink.fontMetrics.descent) / 2
-        ink.color = TvVisual.primary
+        val focused = hasFocus()
+        ink.color = if (focused) TvVisual.focusedValue else TvVisual.primary
         canvas.drawText(title, paddingLeft.toFloat(), baseline, ink)
-        ink.color = if (hasFocus()) TvVisual.focusedValue else TvVisual.value
+        ink.color = if (focused) TvStyle.onAccent else TvVisual.value
+        ink.alpha = if (focused) 190 else 255
         canvas.drawText(valueText, width - paddingRight - valueWidth, baseline, ink)
+        ink.alpha = 255
     }
 }
 
@@ -108,15 +119,9 @@ internal class SettingsSwitch(context: Context) : Switch(context) {
         val top = (height - h) / 2
         val inset = 2 * d
         val rect = RectF(inset, top + inset, width - inset, top + h - inset)
-        ink.color = if (isChecked) TvVisual.accent else TvStyle.outline
+        ink.style = Paint.Style.FILL
+        ink.color = if (isChecked) TvStyle.accent else TvStyle.outline
         canvas.drawRoundRect(rect, h / 2, h / 2, ink)
-        if (rowFocused) {
-            ink.style = Paint.Style.STROKE
-            ink.strokeWidth = d
-            ink.color = TvVisual.accent
-            canvas.drawRoundRect(RectF(d / 2, top + d / 2, width - d / 2, top + h - d / 2), h / 2, h / 2, ink)
-            ink.style = Paint.Style.FILL
-        }
         val radius = h / 2 - 5 * d
         ink.color = Color.WHITE
         canvas.drawCircle(if (isChecked) width - h / 2 else h / 2, height / 2f, radius, ink)
