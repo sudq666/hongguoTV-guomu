@@ -2861,10 +2861,6 @@ class MainActivity : Activity() {
                     content.addView(text("开启需要输入密码，关闭不需要。忘记密码时可先关闭开关，再重新设置。", 13f, muted).apply {
                         setPadding(dp(4), dp(2), dp(4), dp(4))
                     })
-                    setting("‹ 返回账户") {
-                        renderPanel(3, false)
-                        settingsSidebar.getOrNull(3)?.requestFocus()
-                    }
                 }
             }
             settingsRows = entries.toList()
