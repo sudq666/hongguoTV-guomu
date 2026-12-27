@@ -4,17 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       versionCode:
-        description: "versionCode（必须大于已装 260000021）"
+        description: "versionCode（必须大于已装 260000022）"
         type: string
-        default: "260000022"
+        default: "260000023"
       versionName:
         description: "versionName"
         type: string
-        default: "1.0.8"
+        default: "1.0.9"
       tag:
         description: "Release 标签"
         type: string
-        default: "release-1.0.8"
+        default: "release-1.0.9"
 
 permissions:
   contents: write
@@ -29,9 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
-      HONGGUOTV_VERSION_CODE: ${{ inputs.versionCode || '260000022' }}
-      HONGGUOTV_VERSION_NAME: ${{ inputs.versionName || '1.0.8' }}
-      RELEASE_TAG: ${{ inputs.tag || 'release-1.0.8' }}
+      HONGGUOTV_VERSION_CODE: ${{ inputs.versionCode || '260000023' }}
+      HONGGUOTV_VERSION_NAME: ${{ inputs.versionName || '1.0.9' }}
+      RELEASE_TAG: ${{ inputs.tag || 'release-1.0.9' }}
     steps:
       - uses: actions/checkout@v4
 
