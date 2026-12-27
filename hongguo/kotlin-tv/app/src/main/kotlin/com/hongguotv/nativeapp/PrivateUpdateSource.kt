@@ -147,9 +147,8 @@ internal class PrivateUpdateSource private constructor(
         // 自建 CDN 直链：必须是 https，且只信任我们自己的分发域名，防止被塞入任意地址。
         val mirror = field(notes, "apk")
             ?.takeIf { it.startsWith("https://") && DOWNLOAD_HOSTS.any { host -> it.contains("//$host/") } }
-        // 浏览器下载直链（GitHub 标准资产路径），镜像只做前缀，不碰 api 资产接口这一跳。
-        val browserDownload = apk.optString("browser_download_url")
-            .takeIf { it.startsWith("https://") && it.contains("//github.com/") }
+        // 私有仓库：浏览器下载直链不被签发（访问 404），下载必须走 api 资产接口并携带令牌。
+        val assetId = apk.optLong("id").takeIf { it > 0 }
         AppUpdate(
             versionCode = versionCode,
             versionName = versionName,
@@ -160,27 +159,25 @@ internal class PrivateUpdateSource private constructor(
             sha256 = sha256,
             notes = notes,
             mirrorUrl = mirror,
-            assetUrl = browserDownload,
+            assetId = assetId,
         )
     }
 
     private data class Channel(val url: String, val auth: Boolean)
 
     /**
-     * 通道清单：照搬 StarScout 实测可用的下载形态——
-     * 资产用浏览器下载直链（github.com/.../releases/download/...），镜像只做前缀；
-     * 不经过 api.github.com 的资产接口。自建 CDN 直链有则最优先。
-     * 鉴权只在直连 github.com 下载端点时带（私有仓库）；镜像域名不携带 token。
+     * 通道清单（私有仓库）：自建 CDN 直链优先；其次 api 资产接口经镜像前缀转发，
+     * 最后 api.github.com 直连兜底。私有 Release 不签发浏览器直链，浏览器 download 链接一律 404。
+     * api 资产接口需要鉴权，镜像前缀通道同样携带 Authorization（镜像原样转发）。
      */
     private fun channels(update: AppUpdate): List<Channel> {
         val list = ArrayList<Channel>()
         update.mirrorUrl?.let { list += Channel(it, false) }
-        val direct = update.assetUrl
-            ?: "https://github.com/$owner/$repo/releases/download/${update.tag}/${update.fileName}"
-        list += Channel("https://gh-proxy.com/$direct", false)
-        list += Channel("https://ghproxy.net/$direct", false)
-        // 直连 github.com 下载端点：私有仓库，必须带令牌；GitHub 对下载端点先签发签名 S3/Azure 直链。
-        list += Channel(direct, true)
+        val id = update.assetId ?: return list
+        val assetApi = "https://api.github.com/repos/$owner/$repo/releases/assets/$id"
+        // gh-proxy.com 原样转发 Authorization，实测可拉到私有资产；ghproxy.net 对私有资产 403，不纳入。
+        list += Channel("https://gh-proxy.com/$assetApi", true)
+        list += Channel(assetApi, true)
         return list
     }
 

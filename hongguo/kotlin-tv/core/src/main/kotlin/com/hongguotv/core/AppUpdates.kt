@@ -15,8 +15,8 @@ data class AppUpdate(val versionCode: Long, val versionName: String, val minSdk:
                      val tag: String, val fileName: String, val size: Long, val sha256: String, val notes: String,
                      /** 自建 CDN 直链（可选）：存在时优先走这条，速度远好于 GitHub 镜像。 */
                      val mirrorUrl: String? = null,
-                     /** GitHub 浏览器下载直链（可选）：镜像只做前缀，不碰 api 资产接口。 */
-                     val assetUrl: String? = null) {
+                     /** 私有仓库资产 id（可选）：下载走 api 资产接口；私有 Release 不签发浏览器直链。 */
+                     val assetId: Long? = null) {
     fun newerThan(installed: Long, sdk: Int) = versionCode > installed && minSdk <= sdk
     val downloadUrl get() = "$RELEASES/download/$tag/$fileName"
     companion object {
