@@ -327,26 +327,35 @@ class AppUpdater(
 
     @Suppress("DEPRECATION")
     private fun validateApk(update: AppUpdate) {
-        if (!UpdateFiles.verify(apk, update)) throw IOException("安装包校验未通过，请重新下载")
+        if (!UpdateFiles.verify(apk, update)) throw IOException("安装包校验未通过（大小或 sha256 不符），请重新下载")
         val pm = activity.packageManager
         val flags = UpdateApkSignatures.flags()
-        val candidate = pm.getPackageArchiveInfo(apk.path, flags) ?: throw IOException("安装包无法识别")
+        val candidate = pm.getPackageArchiveInfo(apk.path, flags)
+            ?: throw IOException("系统解析不出安装包信息，已阻止安装")
         val installed = pm.getPackageInfo(activity.packageName, flags)
-        val version =
-            if (Build.VERSION.SDK_INT >= 28) candidate.longVersionCode
-            else candidate.versionCode.toLong()
-        // ApplicationInfo.minSdkVersion is unavailable on API 23. The system installer
-        // still enforces the APK's declared minimum there; retain all hash/signature checks.
-        if (
-            candidate.packageName != activity.packageName ||
-                version != update.versionCode ||
-                candidate.versionName != update.versionName ||
-                version <= BuildConfig.VERSION_CODE ||
-                (Build.VERSION.SDK_INT >= 24 &&
-                    candidate.applicationInfo?.minSdkVersion != update.minSdk)
-        )
-            throw IOException("新版包名或版本不匹配，已阻止安装")
+        val version = if (Build.VERSION.SDK_INT >= 28) candidate.longVersionCode else candidate.versionCode.toLong()
+        val installedVersion =
+            if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+        // 只认四件硬条件：包名、版本号、签名、（APK 自带的）minSdk。
+        // 版本名、发布名只是展示文案，不再参与校验——之前就是因为发布名写成
+        // “红果TV switch.9 (260000013)”，和包内 versionName 不一致而被误拦。
+        if (candidate.packageName != activity.packageName)
+            throw IOException("包名不一致：安装包 ${candidate.packageName}，本机 ${activity.packageName}")
+        if (version != update.versionCode)
+            throw IOException("版本号不一致：安装包 $version，发布信息 ${update.versionCode}")
+        if (version <= installedVersion)
+            throw IOException("安装包版本 $version 不高于本机 $installedVersion，已阻止安装")
+        if (Build.VERSION.SDK_INT >= 24) {
+            val apkMin = candidate.applicationInfo?.minSdkVersion ?: 0
+            if (apkMin > Build.VERSION.SDK_INT)
+                throw IOException("安装包要求 Android API $apkMin，本机只有 API ${Build.VERSION.SDK_INT}")
+        }
         UpdateApkSignatures.verify(installed, candidate)
+        if (candidate.versionName != update.versionName)
+            android.util.Log.w(
+                "HongguoTV",
+                "update versionName differs (ignored): apk=${candidate.versionName} release=${update.versionName}",
+            )
     }
 
     private var legacyApk: File? = null
