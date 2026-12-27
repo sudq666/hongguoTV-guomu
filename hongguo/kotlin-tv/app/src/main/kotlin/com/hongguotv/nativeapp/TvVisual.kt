@@ -21,7 +21,7 @@ internal object TvVisual {
     val focusedValue get() = TvStyle.onAccent
 
     fun panel(context: Context, modal: Boolean = false): Drawable =
-        if (modal) TvStyle.glass(context, 14) else TvStyle.glass(context, 14)
+        if (modal) TvStyle.modal(context, 14) else TvStyle.glass(context, 14)
 
     fun styleAlertDialog(dialog: AlertDialog) {
         val context = dialog.context
@@ -49,7 +49,7 @@ internal object TvVisual {
             return if (id == 0) null else dialog.findViewById(id)
         }
         frameworkPanel("parentPanel")?.apply {
-            background = panel(context)
+            background = panel(context, modal = true)
             for (part in listOf("topPanel", "contentPanel", "customPanel", "buttonPanel")) {
                 frameworkPanel(part)?.background = null
             }
