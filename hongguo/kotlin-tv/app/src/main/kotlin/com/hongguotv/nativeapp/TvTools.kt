@@ -203,8 +203,8 @@ class TvTools(private val activity: Activity) {
             row.addView(marker, LinearLayout.LayoutParams(dp(26), -2))
             fun paint(focused: Boolean) {
                 row.background = TvVisual.row(activity, focused, checked)
-                name.setTextColor(TvVisual.primary)
-                marker.setTextColor(TvVisual.accent)
+                name.setTextColor(if (focused) TvVisual.focusedValue else TvVisual.primary)
+                marker.setTextColor(if (focused) TvVisual.focusedValue else TvVisual.accent)
             }
             paint(false)
             row.setOnFocusChangeListener { _, focused -> paint(focused) }
