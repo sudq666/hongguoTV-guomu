@@ -1,0 +1,14 @@
+# 果幕侧「我们自己的文件」清单（相对 guomu/）
+# 上游 dramora 同步时保留我们的电视适配；目录以 / 结尾表示整目录保留。
+pubspec.yaml
+analysis_options.yaml
+lib/main.dart
+lib/hg/app.dart
+lib/hg/theme/hg_theme.dart
+lib/hg/widgets/hg_video_controller_native.dart
+lib/hg/widgets/hg_video_controller_web.dart
+lib/tv/
+android/gradle.properties
+android/gradle/wrapper/gradle-wrapper.properties
+android/app/src/main/AndroidManifest.xml
+android/app/src/main/kotlin/com/guomu/huangguo/MainActivity.kt

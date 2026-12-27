@@ -20,7 +20,13 @@ class TvRootPage extends StatefulWidget {
 
 class _TvRootPageState extends State<TvRootPage> {
   static const _tabs = ['首页', '找剧', '搜索'];
+
+  /// 两次返回键的有效间隔：超过这段时间就重新提示，不直接退出。
+  static const _exitWindow = Duration(seconds: 2);
   int _tab = 0;
+  DateTime? _lastBackAt;
+  OverlayEntry? _exitHint;
+  Timer? _exitHintTimer;
 
   void _selectTab(int index) {
     if (_tab == index) return;
@@ -28,7 +34,81 @@ class _TvRootPageState extends State<TvRootPage> {
   }
 
   @override
+  void dispose() {
+    _exitHintTimer?.cancel();
+    _exitHint?.remove();
+    _exitHint = null;
+    super.dispose();
+  }
+
+  /// 与 StarScout TV 版一致的退出方式：第一次按返回只提示，2 秒内再按才退出。
+  /// 退出后 Activity 结束，自然回到红果。
+  void _handleBack(bool didPop, Object? result) {
+    if (didPop) return;
+    final now = DateTime.now();
+    final last = _lastBackAt;
+    if (last != null && now.difference(last) <= _exitWindow) {
+      _hideExitHint();
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackAt = now;
+    _showExitHint();
+  }
+
+  void _showExitHint() {
+    _hideExitHint();
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    _exitHint = OverlayEntry(
+      builder: (context) => Positioned(
+        left: 0,
+        right: 0,
+        bottom: 64,
+        child: IgnorePointer(
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xE6000000),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0x33FFFFFF)),
+              ),
+              child: const Text(
+                '再按一次退出应用程序',
+                style: TextStyle(
+                  color: Color(0xFFFFFFFF),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_exitHint!);
+    _exitHintTimer = Timer(_exitWindow, _hideExitHint);
+  }
+
+  void _hideExitHint() {
+    _exitHintTimer?.cancel();
+    _exitHintTimer = null;
+    _exitHint?.remove();
+    _exitHint = null;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _handleBack,
+      child: _buildShell(context),
+    );
+  }
+
+  Widget _buildShell(BuildContext context) {
     return Scaffold(
       backgroundColor: kTvBg,
       resizeToAvoidBottomInset: false,

@@ -1,0 +1,28 @@
+# 红果侧「我们自己的文件」清单（相对 hongguo/）
+# 上游同步时，这些文件永远保留我们的版本；上游若改过同路径，脚本会记一条 CONFLICT 供人工复核。
+kotlin-tv/.gitignore
+kotlin-tv/build.gradle.kts
+kotlin-tv/gradle/wrapper/gradle-wrapper.properties
+kotlin-tv/app/build.gradle.kts
+kotlin-tv/app/src/main/AndroidManifest.xml
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/CatalogShell.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/FeedPlayback.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/GuomuAccess.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/GuomuInstall.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/MainActivity.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/PlaybackRenderers.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/PrivateUpdateSource.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/TvGlyph.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/VideoDecoderSupport.kt
+kotlin-tv/app/src/main/res/drawable-nodpi/app_icon.png
+kotlin-tv/app/src/main/res/drawable-nodpi/brand_mark.png
+kotlin-tv/app/src/main/res/mipmap-mdpi/ic_launcher.png
+kotlin-tv/app/src/main/res/mipmap-mdpi/tv_banner.png
+kotlin-tv/app/src/main/res/mipmap-hdpi/ic_launcher.png
+kotlin-tv/app/src/main/res/mipmap-hdpi/tv_banner.png
+kotlin-tv/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+kotlin-tv/app/src/main/res/mipmap-xhdpi/tv_banner.png
+kotlin-tv/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+kotlin-tv/app/src/main/res/mipmap-xxhdpi/tv_banner.png
+kotlin-tv/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+kotlin-tv/app/src/main/res/mipmap-xxxhdpi/tv_banner.png
