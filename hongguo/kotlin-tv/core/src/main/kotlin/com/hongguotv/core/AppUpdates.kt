@@ -12,7 +12,9 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class AppUpdate(val versionCode: Long, val versionName: String, val minSdk: Int,
-                     val tag: String, val fileName: String, val size: Long, val sha256: String, val notes: String) {
+                     val tag: String, val fileName: String, val size: Long, val sha256: String, val notes: String,
+                     /** 自建 CDN 直链（可选）：存在时优先走这条，速度远好于 GitHub 镜像。 */
+                     val mirrorUrl: String? = null) {
     fun newerThan(installed: Long, sdk: Int) = versionCode > installed && minSdk <= sdk
     val downloadUrl get() = "$RELEASES/download/$tag/$fileName"
     companion object {
