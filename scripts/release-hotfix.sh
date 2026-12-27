@@ -75,10 +75,9 @@ size=$(stat -c%s "$apk")
 cp "$apk" "$APK_NAME"
 
 cat > "$RUNNER_TEMP/notes.md" <<NOTES
-${VERSION_NAME}：修复私有仓库在线升级下载失败
+${VERSION_NAME}：左侧导航栏焦点高亮文字改为深墨（与右侧设置项一致，不再沿用白字）
 
-- 下载链路改回浏览器下载直链（browser_download_url），镜像只做前缀，去掉易断的 api 资产接口
-- 通道：正文 apk 自建直链（有则优先）→ gh-proxy.com → ghproxy.net → GitHub 直连兜底
+- 仅调整左侧主导航焦点态文字/图标颜色为深墨，背景与选中态不变
 - 内嵌果幕 1.4.40+53
 
 versionCode=${VERSION_CODE}
