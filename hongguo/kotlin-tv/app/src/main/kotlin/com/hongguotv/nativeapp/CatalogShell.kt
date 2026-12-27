@@ -46,15 +46,12 @@ internal class CatalogShell(
         setBackgroundColor(Color.TRANSPARENT)
         rail.setPadding(dp(10), dp(if (compact) 10 else 16), dp(10), dp(if (compact) 12 else 16))
         rail.setBackgroundColor(Color.TRANSPARENT)
-        rail.addView(ImageView(context).apply {
-            // 电视桌面用 16:9 长标；这里铺满侧栏宽度，高度随比例自适应。
-            setImageResource(R.drawable.brand_long)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            contentDescription = "红果TV"
-            isFocusable = false
-            (drawable as? android.graphics.drawable.BitmapDrawable)?.isFilterBitmap = true
-        }, LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 10 else 16) })
+        // 侧栏太窄，16:9 品牌长标缩进来只剩一块暖色方块；这里改成代码绘制的描边标识，
+        // 颜色跟着主题色走（深/浅、九档主题色都自动变），不再用 brand_long.png。
+        rail.addView(BrandMarkView(context), LayoutParams(-1, dp(if (compact) 26 else 34)).apply {
+            bottomMargin = dp(if (compact) 10 else 14)
+            topMargin = dp(if (compact) 0 else 2)
+        })
         destinations.forEach { (index, label) ->
             if (index == 9) rail.addView(Space(context), LayoutParams(1, 0, 1f))
             val button = TextView(context).apply {
