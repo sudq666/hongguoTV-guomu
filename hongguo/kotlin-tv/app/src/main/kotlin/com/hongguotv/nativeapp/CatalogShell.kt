@@ -97,8 +97,8 @@ internal class CatalogShell(
 
     private fun paintNavigation(button: TextView) {
         val focused = button.hasFocus()
-        // 焦点/选中一律用主题色：焦点实底白字，选中半透明实底 + 主题色文字。
-        val ink = if (focused) Color.WHITE else if (button.isSelected) TvStyle.accent else TvStyle.muted
+        // 焦点/选中：焦点实底翻深墨字（与右侧设置行一致，不沿用前景白字），选中半透明实底 + 主题色文字。
+        val ink = if (focused) TvStyle.onAccent else if (button.isSelected) TvStyle.accent else TvStyle.muted
         button.background = TvStyle.shape(
             context,
             if (focused) TvStyle.accent else if (button.isSelected) TvStyle.accentFill else Color.TRANSPARENT,
