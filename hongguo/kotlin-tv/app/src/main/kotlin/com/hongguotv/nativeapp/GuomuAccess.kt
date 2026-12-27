@@ -30,6 +30,7 @@ internal object GuomuAccess {
     private const val PREFS = "guomu_tv_settings"
     private const val KEY_ENABLED = "guomu_enabled"
     private const val KEY_PIN = "guomu_pin_digest"
+    private const val KEY_PROMPTED_CODE = "guomu_prompted_bundled_code"
     private const val SALT = "guomu-tv:pin:v2:"
     private const val TAG = "GuomuAccess"
 
@@ -103,6 +104,17 @@ internal object GuomuAccess {
         val bundled = GuomuInstall.bundledVersionCode(context) ?: return false
         val installed = installedVersionCode(context) ?: return true
         return bundled > installed
+    }
+
+    /**
+     * 宿主在线更新后，内置的果幕也跟着换了新版本，但系统只装宿主、不会动果幕。
+     * 这里记住"已经就某个内置版本提醒过"，同一个内置版本不再重复打扰。
+     */
+    fun promptedBundledCode(context: Context): Long =
+        prefs(context).getLong(KEY_PROMPTED_CODE, -1L)
+
+    fun markPromptedBundledCode(context: Context, code: Long) {
+        prefs(context).edit().putLong(KEY_PROMPTED_CODE, code).commit()
     }
 
     enum class Launch { LAUNCHED, DISABLED, NOT_INSTALLED, FAILED }

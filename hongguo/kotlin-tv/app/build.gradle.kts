@@ -45,8 +45,8 @@ android {
         buildConfigField("String", "UPDATE_REPO_TOKEN", "\"${updateValue("HONGGUOTV_UPDATE_TOKEN", "token")}\"")
         targetSdk = 36
         // Local delivery line: upstream update packages never replace this build.
-        versionCode = System.getenv("HONGGUOTV_VERSION_CODE")?.toInt() ?: 260000009
-        versionName = System.getenv("HONGGUOTV_VERSION_NAME") ?: "0.16.37-guomu.switch.5"
+        versionCode = System.getenv("HONGGUOTV_VERSION_CODE")?.toInt() ?: 260000010
+        versionName = System.getenv("HONGGUOTV_VERSION_NAME") ?: "0.16.37-guomu.switch.6"
     }
     // The 果幕 switch build carries no native payload, so one APK is enough.
     splits {

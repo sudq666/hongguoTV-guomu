@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private val bg get() = TvStyle.background
     private var guomuReturnPending = false
     private var guomuInstallPending = false
+    private var guomuUpdateChecked = false
     private var guomuStatusPainter: (() -> Unit)? = null
     private var ignoreBackUntil = 0L
     private val surface get() = TvStyle.surface
@@ -656,6 +657,25 @@ class MainActivity : Activity() {
                 anchor,
             )
         }
+    }
+
+    /**
+     * 宿主自己在线更新时，系统只替换红果这个包；果幕是内置在 assets 里的，
+     * 不会跟着变。所以每次启动比一次版本号：内置的比已装的新，就弹一次提示，
+     * 用户点一下直接拉系统安装器。同一个内置版本只提醒一次。
+     */
+    private fun promptGuomuUpdateIfNeeded() {
+        if (!GuomuAccess.isEnabled(this)) return
+        if (!GuomuAccess.isInstalled(this)) return
+        if (!GuomuAccess.needsInstall(this)) return
+        val bundled = GuomuInstall.bundledVersionCode(this) ?: return
+        if (GuomuAccess.promptedBundledCode(this) == bundled) return
+        GuomuAccess.markPromptedBundledCode(this, bundled)
+        tvTools.confirm(
+            "果幕有新版",
+            "红果TV 已经更新，内置的果幕也换成了新版本。现在一起更新果幕吗？\n\n设置、收藏和观看记录都会保留。",
+            null,
+        ) { installGuomu(null) }
     }
 
     /** Verifies the stored PIN with the remote keypad before an action. */
@@ -6064,6 +6084,10 @@ class MainActivity : Activity() {
                     guomuInstallPending = true
                 }
             }
+        }
+        if (!guomuUpdateChecked) {
+            guomuUpdateChecked = true
+            window.decorView.post { promptGuomuUpdateIfNeeded() }
         }
         guomuStatusPainter?.invoke()
         phoneConsole.resume()
