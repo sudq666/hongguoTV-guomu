@@ -26,8 +26,12 @@ internal class BrandMarkView(context: Context) : View(context) {
     }
 
     private val shape = Path().apply {
-        // 外层电视框：圆角矩形描边。
-        addRoundRect(4f, 4f, 96f, 96f, 10f, 10f, Path.Direction.CW)
+        // 外层电视框：双层圆角矩形描边（外圈 + 内圈）。
+        addRoundRect(2f, 2f, 98f, 90f, 12f, 12f, Path.Direction.CW)
+        addRoundRect(8f, 8f, 92f, 84f, 8f, 8f, Path.Direction.CW)
+        // 电视机底座：外框底正下方一条短横线。
+        moveTo(30f, 95f)
+        lineTo(70f, 95f)
         // 苹果本体：顶部中间下凹，左右两个圆弧肩。
         moveTo(50f, 30f)
         cubicTo(42f, 21f, 30f, 19f, 24f, 27f)
