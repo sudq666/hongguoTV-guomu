@@ -42,6 +42,11 @@ object TvStyle {
         /** 壁纸底衬：深色压黑、浅色提白。 */
         val scrim: Int,
         val base: Int,
+        /** 弹层实底：深色 #0B0F19 90%，浅色白 96%（不再用 5.5% 薄膜）。 */
+        val modal: Int,
+        val modalLine: Int,
+        /** 错误/删除这类提示色，跟主题一起深浅切换。 */
+        val danger: Int,
     )
 
     private fun argb(a: Int, r: Int, g: Int, b: Int) = Color.argb(a, r, g, b)
@@ -55,6 +60,8 @@ object TvStyle {
             fg = hex("#EEF3FF"), dim = hex("#94A3C4"),
             accent = hex("#5EEAD4"), accent2 = hex("#7C8CFF"),
             scrim = argb(153, 7, 11, 22), base = hex("#070B16"),
+            modal = argb(230, 11, 15, 25), modalLine = argb(31, 255, 255, 255),
+            danger = hex("#D98A8A"),
         ),
         Palette(
             id = "light", label = "浅色", wallpaper = "hills", light = true,
@@ -63,6 +70,8 @@ object TvStyle {
             fg = hex("#0E1728"), dim = hex("#5B6B8C"),
             accent = hex("#0F9E8A"), accent2 = hex("#4457D6"),
             scrim = argb(150, 233, 238, 251), base = hex("#E9EEFB"),
+            modal = argb(245, 255, 255, 255), modalLine = argb(26, 16, 26, 48),
+            danger = hex("#A8433C"),
         ),
     )
 
@@ -176,6 +185,22 @@ object TvStyle {
         return LayerDrawable(arrayOf(body, sheen))
     }
 
+    /** 弹层实底：压在壁纸上不透出背景文字，深色 90% 墨底、浅色 96% 白底 + 细描边。 */
+    fun modal(context: Context, radius: Int = 14): Drawable {
+        val r = dp(context, radius.toFloat())
+        val body = GradientDrawable().apply {
+            setColor(TvStyle.current.modal)
+            cornerRadius = r
+            setStroke(maxOf(1, dp(context, 1f).roundToInt()), TvStyle.current.modalLine)
+        }
+        if (isLight) return body
+        val sheen = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(veil(Color.WHITE, .05f), veil(Color.WHITE, .012f)),
+        ).apply { cornerRadius = r }
+        return LayerDrawable(arrayOf(body, sheen))
+    }
+
     /** 焦点：StarScout 的「主题色渐变实底 + 深墨字 + 外发光」，全站只有这一种焦点色。 */
     fun focus(context: Context, radius: Int = 8): Drawable {
         val r = dp(context, radius.toFloat())
@@ -215,6 +240,11 @@ object TvStyle {
     val muted get() = current.dim
     val outline get() = if (isLight) TvStyle.current.lineStrong else current.line
     const val POSTER_ASPECT = .7f
+
+    /** 弹层里的按键/密码格底色：深色白 11% 灰阶，浅色深墨 8%，保证边界可见。 */
+    val keyFill get() = if (isLight) argb(20, 16, 26, 48) else argb(28, 255, 255, 255)
+    val danger get() = current.danger
+    val modalOutline get() = current.modalLine
 
     /** 焦点底（供文字/图标取色判断用）。 */
     val accentFill get() = veil(accent, .26f)
