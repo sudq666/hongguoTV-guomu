@@ -38,18 +38,21 @@ PY
   flutter pub get
   flutter build apk --release --dart-define=GUOMU_FORCE_TV=true
 )
+# 停掉果幕 Gradle daemon，释放内存，避免与红果 JVM 叠加把 runner 挤爆
+( cd guomu/android && ./gradlew --stop || true )
 gapk="guomu/build/app/outputs/flutter-apk/app-release.apk"
 [ -f "$gapk" ] || gapk="guomu/build/app/outputs/flutter-apk/app-release-arm64-v8a.apk"
 [ -f "$gapk" ] || { echo "没有找到果幕 release 产物"; exit 1; }
 cp "$gapk" hongguo/kotlin-tv/app/src/main/assets/guomu.apk
 echo "果幕已内嵌：$(stat -c%s hongguo/kotlin-tv/app/src/main/assets/guomu.apk) 字节"
 
-# ---------- 3. 红果 ----------
+# ---------- 3. 红果（no-daemon、限堆、单 worker，降低峰值内存） ----------
 (
   cd hongguo/kotlin-tv
   chmod +x gradlew
   HONGGUOTV_VERSION_CODE="$VERSION_CODE" HONGGUOTV_VERSION_NAME="$VERSION_NAME" \
-    ./gradlew :app:assembleRelease --console=plain
+    ./gradlew :app:assembleRelease --no-daemon --console=plain \
+      -Dorg.gradle.jvmargs=-Xmx2048m -Dorg.gradle.workers.max=1
 )
 apk="hongguo/kotlin-tv/app/build/platform/outputs/apk/release/app-release.apk"
 [ -f "$apk" ] || apk="hongguo/kotlin-tv/app/build/outputs/apk/release/app-release.apk"
