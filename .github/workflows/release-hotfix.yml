@@ -58,6 +58,7 @@ jobs:
       - name: 出包并发布
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
         run: bash scripts/release-hotfix.sh
 
       - name: 失败时开 issue
