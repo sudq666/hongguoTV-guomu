@@ -25,11 +25,14 @@ def props(path):
                 % (ks, s['storePassword'], s['keyAlias'], s['keyPassword']))
 props('hongguo/kotlin-tv/keystore.properties')
 props('guomu/android/key.properties')
+update_token = os.environ.get('UPDATE_TOKEN', '').strip()
+if not update_token:
+    raise SystemExit('缺少 UPDATE_TOKEN 仓库 secret，无法写入内嵌更新令牌')
 with open('hongguo/kotlin-tv/update.properties', 'w') as f:
     f.write("owner=%s\nrepo=%s\ntoken=%s\n"
             % (os.environ.get('UPDATE_OWNER', 'sudq666'),
                os.environ.get('UPDATE_REPO', 'hongguoTV-guomu'),
-               os.environ['GH_TOKEN']))
+               update_token))
 PY
 
 # ---------- 2. 果幕（强制电视布局） ----------
@@ -75,9 +78,9 @@ size=$(stat -c%s "$apk")
 cp "$apk" "$APK_NAME"
 
 cat > "$RUNNER_TEMP/notes.md" <<NOTES
-${VERSION_NAME}：左侧导航栏焦点高亮文字改为深墨（与右侧设置项一致，不再沿用白字）
+${VERSION_NAME}：修复私有仓库更新凭据无效，在线检查更新与下载恢复正常
 
-- 仅调整左侧主导航焦点态文字/图标颜色为深墨，背景与选中态不变
+- 内嵌更新令牌改用长期只读 secret，不再使用 CI 一次性令牌
 - 内嵌果幕 1.4.40+53
 
 versionCode=${VERSION_CODE}
