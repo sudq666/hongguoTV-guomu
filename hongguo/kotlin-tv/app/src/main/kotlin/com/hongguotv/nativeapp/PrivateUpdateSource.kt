@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.nativeapp
 
-// 私有发行线的更新源：只读个人私有仓库的 Release。
+// 自用发行线的更新源：读取自有公开仓库的 Release。
 // 官方更新源（N3urda/hongguoTV）的包用作者自己的证书签名，装不进本机这份重签过的包，
 // 所以本地发行线必须有自己的检查入口，否则只会白弹一次“安装失败”。
+// 仓库已公开，客户端匿名访问即可；不内嵌长寿命访问令牌（避免反编译泄露）。
 //
 // 这一版把“发布信息”改成机器可读字段（写在 Release 正文里）：
 //   versionCode=260000014
@@ -32,10 +33,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 走 GitHub 官方 API 读取私有仓库的最新 Release：
+ * 走 GitHub 官方 API 读取自有公开仓库的最新 Release：
  * - 正文里的 `versionCode/versionName/minSdk/size/sha256/apk` 是权威信息；
  * - 标签形如 `switch-260000014`，末尾数字只作 versionCode 兜底；
- * - 下载优先级：正文 `apk` 自建直链 > gh-proxy/ghproxy.net 镜像前缀的浏览器直链 > github.com 直连（带令牌）。
+ * - 下载优先级：正文 `apk` 自建直链 > gh-proxy/ghproxy.net 镜像前缀的浏览器直链 > github.com 直连。
  */
 internal class PrivateUpdateSource private constructor(
     private val owner: String,
@@ -54,21 +55,22 @@ internal class PrivateUpdateSource private constructor(
     private val active = ConcurrentHashMap.newKeySet<Call>()
     private val generation = AtomicLong()
 
-    private fun api(prefix: String, path: String, accept: String = "application/vnd.github+json"): Request =
-        Request.Builder()
+    private fun api(prefix: String, path: String, accept: String = "application/vnd.github+json"): Request {
+        val builder = Request.Builder()
             .url(prefix + "https://api.github.com/repos/$owner/$repo/$path")
-            .header("Authorization", "Bearer $token")
             .header("Accept", accept)
             .header("X-GitHub-Api-Version", "2022-11-28")
             .header("User-Agent", "HongguoTV-Private-Updater")
-            .build()
+        // 仓库公开，匿名即可；仅在配置了令牌时才附带鉴权头。
+        if (token.isNotEmpty()) builder.header("Authorization", "Bearer $token")
+        return builder.build()
+    }
 
     /**
      * 镜像优先、直连兜底（只用于体积很小的 JSON 请求）。
      *
      * 国内不挂代理直连 GitHub 经常几十 KB/s 甚至直接连不上，所以先把请求发给
-     * gh-proxy.com 这类加速镜像（它会原样转发 Authorization 头，私有仓库照样能取），
-     * 这条通道失败再退回 api.github.com 直连。
+     * gh-proxy.com 这类加速镜像，这条通道失败再退回 api.github.com 直连。
      */
     private val routes = listOf("https://gh-proxy.com/", "")
 
@@ -167,10 +169,9 @@ internal class PrivateUpdateSource private constructor(
     private data class Channel(val url: String, val auth: Boolean)
 
     /**
-     * 通道清单：照搬 StarScout 实测可用的下载形态——
-     * 资产用浏览器下载直链（github.com/.../releases/download/...），镜像只做前缀；
+     * 通道清单：资产用浏览器下载直链（github.com/.../releases/download/...），镜像只做前缀；
      * 不经过 api.github.com 的资产接口。自建 CDN 直链有则最优先。
-     * 鉴权只在直连 github.com 下载端点时带（私有仓库）；镜像域名不携带 token。
+     * 仓库公开，镜像与直连均匿名访问；仅在配置了令牌时直连才附带鉴权。
      */
     private fun channels(update: AppUpdate): List<Channel> {
         val list = ArrayList<Channel>()
@@ -179,8 +180,7 @@ internal class PrivateUpdateSource private constructor(
             ?: "https://github.com/$owner/$repo/releases/download/${update.tag}/${update.fileName}"
         list += Channel("https://gh-proxy.com/$direct", false)
         list += Channel("https://ghproxy.net/$direct", false)
-        // 直连 github.com 下载端点：私有仓库，必须带令牌；GitHub 对下载端点先签发签名 S3/Azure 直链。
-        list += Channel(direct, true)
+        list += Channel(direct, token.isNotEmpty())
         return list
     }
 
@@ -219,7 +219,7 @@ internal class PrivateUpdateSource private constructor(
             .header("User-Agent", "HongguoTV-Private-Updater")
             .header("Accept", "application/octet-stream")
             .header("Cache-Control", "no-cache")
-        if (channel.auth) builder.header("Authorization", "Bearer $token")
+        if (channel.auth && token.isNotEmpty()) builder.header("Authorization", "Bearer $token")
         if (offset > 0) builder.header("Range", "bytes=$offset-")
         val call = http.newCall(builder.build())
         active.add(call)
@@ -315,12 +315,12 @@ internal class PrivateUpdateSource private constructor(
         /** 允许自建直链的分发域名。 */
         private val DOWNLOAD_HOSTS = listOf("aka.doubaocdn.com")
 
-        /** 没有配置私有发行线时返回 null，更新入口会退回官方源的默认行为。 */
+        /** 没有配置发行线仓库坐标时返回 null，更新入口会退回官方源的默认行为；令牌可留空（公开仓库匿名访问）。 */
         fun create(sdk: Int = android.os.Build.VERSION.SDK_INT): AppUpdateSource? {
             val owner = BuildConfig.UPDATE_REPO_OWNER.trim()
             val repo = BuildConfig.UPDATE_REPO_NAME.trim()
             val token = BuildConfig.UPDATE_REPO_TOKEN.trim()
-            if (owner.isEmpty() || repo.isEmpty() || token.isEmpty()) return null
+            if (owner.isEmpty() || repo.isEmpty()) return null
             return PrivateUpdateSource(owner, repo, token, sdk)
         }
     }

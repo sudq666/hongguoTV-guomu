@@ -15,7 +15,7 @@ val signingProperties =
         if (config.exists()) config.inputStream().use { load(it) }
     }
 
-// 私有发行线（自用）：仓库坐标和只读令牌放在不入库的 update.properties 里。
+// 自用发行线：仓库坐标放在不入库的 update.properties 里；公开仓库匿名访问，令牌可留空。
 val updateProperties =
     Properties().apply {
         val config = rootProject.file("update.properties")

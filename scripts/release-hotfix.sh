@@ -25,14 +25,11 @@ def props(path):
                 % (ks, s['storePassword'], s['keyAlias'], s['keyPassword']))
 props('hongguo/kotlin-tv/keystore.properties')
 props('guomu/android/key.properties')
-update_token = os.environ.get('UPDATE_TOKEN', '').strip()
-if not update_token:
-    raise SystemExit('缺少 UPDATE_TOKEN 仓库 secret，无法写入内嵌更新令牌')
+# 仓库已公开，客户端匿名访问即可，不再把长寿命访问令牌编进安装包（避免反编译泄露）。
 with open('hongguo/kotlin-tv/update.properties', 'w') as f:
-    f.write("owner=%s\nrepo=%s\ntoken=%s\n"
+    f.write("owner=%s\nrepo=%s\ntoken=\n"
             % (os.environ.get('UPDATE_OWNER', 'sudq666'),
-               os.environ.get('UPDATE_REPO', 'hongguoTV-guomu'),
-               update_token))
+               os.environ.get('UPDATE_REPO', 'hongguoTV-guomu')))
 PY
 
 # ---------- 2. 果幕（强制电视布局） ----------
@@ -78,11 +75,10 @@ size=$(stat -c%s "$apk")
 cp "$apk" "$APK_NAME"
 
 cat > "$RUNNER_TEMP/notes.md" <<NOTES
-${VERSION_NAME}：弹窗与侧栏外观优化
+${VERSION_NAME}：更新链路匿名化，移除内嵌访问令牌
 
-- 果幕密码弹窗按键对齐其它标准弹窗样式：焦点主题色渐变实底 + 深墨字
-- 退出确认弹窗「取消/确认」拉开间距，焦点不再粘连
-- 侧栏顶部品牌标识替换为指定品牌图
+- 发行仓库已公开，检查更新与下载均走匿名访问，安装包不再内嵌长寿命令牌
+- 沿用 1.0.11 的弹窗与侧栏外观优化
 - 内嵌果幕沿用内置版本
 
 versionCode=${VERSION_CODE}
