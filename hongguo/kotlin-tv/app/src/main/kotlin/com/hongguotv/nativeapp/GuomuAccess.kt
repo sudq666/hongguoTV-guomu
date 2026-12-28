@@ -210,7 +210,7 @@ internal object GuomuPinDialog {
                 gravity = Gravity.CENTER
                 textSize = 17f
                 setTextColor(TvStyle.text)
-                background = TvStyle.shape(activity, TvStyle.keyFill, TvStyle.modalOutline, radius = 9)
+                background = TvStyle.shape(activity, TvStyle.raised, TvStyle.outline, radius = 9)
             }
         }
         dots.forEach { dotsRow.addView(it, LinearLayout.LayoutParams(dp(42), dp(46)).apply {
@@ -278,10 +278,11 @@ internal object GuomuPinDialog {
                 isFocusableInTouchMode = false
                 isClickable = true
                 contentDescription = if (label.all { it.isDigit() }) "数字 $label" else label
-                background = TvStyle.shape(activity, TvStyle.keyFill, TvStyle.modalOutline, radius = 10)
+                background = TvStyle.shape(activity, TvStyle.raised, TvStyle.outline, radius = 10)
                 setOnFocusChangeListener { view, focused ->
                     val keyView = view as TextView
-                    keyView.background = TvStyle.card(activity, focused)
+                    keyView.background = if (focused) TvStyle.focus(activity, 10)
+                        else TvStyle.shape(activity, TvStyle.raised, TvStyle.outline, radius = 10)
                     keyView.setTextColor(if (focused) TvStyle.onAccent else color)
                     keyView.invalidate()
                 }

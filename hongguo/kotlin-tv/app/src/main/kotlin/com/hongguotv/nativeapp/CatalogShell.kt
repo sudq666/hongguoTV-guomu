@@ -46,9 +46,13 @@ internal class CatalogShell(
         setBackgroundColor(Color.TRANSPARENT)
         rail.setPadding(dp(10), dp(if (compact) 10 else 16), dp(10), dp(if (compact) 12 else 16))
         rail.setBackgroundColor(Color.TRANSPARENT)
-        // 侧栏太窄，16:9 品牌长标缩进来只剩一块暖色方块；这里改成代码绘制的描边标识，
-        // 颜色跟着主题色走（深/浅、九档主题色都自动变），不再用 brand_long.png。
-        rail.addView(BrandMarkView(context), LayoutParams(-1, dp(if (compact) 26 else 34)).apply {
+        // 侧栏顶部品牌图：宽度铺满侧栏，按原图比例保持不变形、不裁切。
+        rail.addView(ImageView(context).apply {
+            setImageResource(R.drawable.brand_tv)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "红果TV"
+        }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(if (compact) 10 else 14)
             topMargin = dp(if (compact) 0 else 2)
         })

@@ -78,10 +78,12 @@ size=$(stat -c%s "$apk")
 cp "$apk" "$APK_NAME"
 
 cat > "$RUNNER_TEMP/notes.md" <<NOTES
-${VERSION_NAME}：修复私有仓库更新凭据无效，在线检查更新与下载恢复正常
+${VERSION_NAME}：弹窗与侧栏外观优化
 
-- 内嵌更新令牌改用长期只读 secret，不再使用 CI 一次性令牌
-- 内嵌果幕 1.4.40+53
+- 果幕密码弹窗按键对齐其它标准弹窗样式：焦点主题色渐变实底 + 深墨字
+- 退出确认弹窗「取消/确认」拉开间距，焦点不再粘连
+- 侧栏顶部品牌标识替换为指定品牌图
+- 内嵌果幕沿用内置版本
 
 versionCode=${VERSION_CODE}
 versionName=${VERSION_NAME}

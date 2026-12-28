@@ -8,6 +8,7 @@ import android.graphics.*
 import android.graphics.drawable.Drawable
 import android.text.TextUtils
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 
@@ -55,6 +56,21 @@ internal object TvVisual {
             background = panel(context, modal = true)
             for (part in listOf("topPanel", "contentPanel", "customPanel", "buttonPanel")) {
                 frameworkPanel(part)?.background = null
+            }
+        }
+        // 底部按钮之间留出固定横向间距，避免两块焦点/底色紧贴粘连成一片。
+        (frameworkPanel("buttonPanel") as? LinearLayout)?.let { buttonPanel ->
+            val m = (6f * buttonPanel.resources.displayMetrics.density).toInt()
+            repeat(buttonPanel.childCount) { i ->
+                val child = buttonPanel.getChildAt(i)
+                val lp = (child.layoutParams as? LinearLayout.LayoutParams)
+                    ?: LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    )
+                lp.leftMargin = m
+                lp.rightMargin = m
+                child.layoutParams = lp
             }
         }
         dialog.window?.setDimAmount(.6f)
