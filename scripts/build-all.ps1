@@ -1,8 +1,8 @@
 # 一键出单包：果幕 → 内嵌进红果 → 红果 release APK
 # 用法：pwsh -File scripts/build-all.ps1 [-Flutter <flutter.bat>] [-AndroidSdk <path>] [-Jdk <path>]
 param(
-    [string]$Flutter = "C:\hp-tv-build\flutter\bin\flutter.bat",
-    [string]$AndroidSdk = "C:\hp-tv-build\android-sdk",
+    [string]$Flutter = "C:\AndroidDev\flutter\bin\flutter.bat",
+    [string]$AndroidSdk = "C:\AndroidDev\sdk",
     [string]$Jdk = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
 )
 

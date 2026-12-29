@@ -43,6 +43,7 @@ class _HgArticleVideoState extends State<HgArticleVideo>
     final controller = _controller = HgVideoController(
       url: widget.url,
       headers: hgMediaHeaders(),
+      surfaceView: kIsTv,
     );
     try {
       await controller.initialize();

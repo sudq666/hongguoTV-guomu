@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/hg_api.dart';
+import 'app_flags.dart';
 import 'auth/app_controllers.dart';
 import 'navigation/hg_route_observer.dart';
 import 'pages/root_shell.dart';
@@ -27,6 +28,7 @@ class GuomuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    kIsTv = tvMode;
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<SourceController>(

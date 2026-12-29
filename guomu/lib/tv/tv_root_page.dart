@@ -6,8 +6,11 @@ import 'package:provider/provider.dart';
 
 import '../hg/api/hg_api.dart';
 import '../hg/models/hg_models.dart';
+import '../hg/services/tv_phone_input_server.dart';
 import '../hg/widgets/secure_cover.dart';
 import 'tv_detail_page.dart';
+import 'tv_posts_view.dart';
+import 'tv_rank_view.dart';
 import 'tv_widgets.dart';
 
 /// The TV entry point hosted inside hongguoTV's embedded Flutter engine.
@@ -19,7 +22,7 @@ class TvRootPage extends StatefulWidget {
 }
 
 class _TvRootPageState extends State<TvRootPage> {
-  static const _tabs = ['首页', '找剧', '搜索'];
+  static const _tabs = ['首页', '找剧', '吃瓜', '榜单', '搜索'];
 
   /// 两次返回键的有效间隔：超过这段时间就重新提示，不直接退出。
   static const _exitWindow = Duration(seconds: 2);
@@ -130,6 +133,8 @@ class _TvRootPageState extends State<TvRootPage> {
                 child: switch (_tab) {
                   0 => const TvHomeView(),
                   1 => const TvBrowseView(),
+                  2 => const TvChiguaView(),
+                  3 => const TvRankView(),
                   _ => const TvSearchView(),
                 },
               ),
@@ -995,21 +1000,98 @@ class _TvSearchViewState extends State<TvSearchView> {
   final FocusNode _buttonFocus = FocusNode(debugLabel: 'tv-search-button');
   final List<HgVideoCard> _results = [];
   List<String> _hot = const [];
+  List<String> _suggestions = const [];
   bool _loading = false;
   bool _loadingMore = false;
   bool _searched = false;
   bool _focusResults = false;
   bool _imeMissing = false;
+  bool _fieldFocused = false;
   Object? _error;
   String _keyword = '';
   int _page = 1;
   int _pages = 1;
   int _generation = 0;
+  String? _phoneUrl;
+  Timer? _suggestionTimer;
 
   @override
   void initState() {
     super.initState();
     _loadHot();
+    _startPhoneServer();
+    _fieldFocus.addListener(_onFieldFocusChange);
+    _controller.addListener(_onFieldChanged);
+  }
+
+  void _onFieldFocusChange() {
+    if (!mounted) return;
+    setState(() => _fieldFocused = _fieldFocus.hasFocus);
+  }
+
+  // 外层 Focus 是遥控器方向键遍历真正命中的节点，高亮以外层是否持有焦点
+  // （自身或后代输入框）为准，避免焦点已回到输入框但 _fieldFocus 未点亮、
+  // 屏幕上看不出焦点的问题。
+  void _onWrapperFocusChange(bool focused) {
+    if (!mounted) return;
+    setState(() => _fieldFocused = focused);
+  }
+
+  Future<void> _startPhoneServer() async {
+    try {
+      final info = await TvPhoneInputServer.start(_onPhoneSubmit);
+      if (!mounted) return;
+      final host = info?.address;
+      final port = info?.port;
+      if (host != null && port != null) {
+        _phoneUrl = 'http://$host:$port';
+      }
+      _pushState();
+    } catch (_) {
+      // 手机网页输入是兜底通道，起不来不影响电视端搜索。
+    }
+  }
+
+  void _onPhoneSubmit(String keyword) {
+    final text = keyword.trim();
+    if (text.isEmpty) return;
+    _controller.text = text;
+    _search(keyword: text);
+  }
+
+  void _onFieldChanged() {
+    final text = _controller.text.trim();
+    _pushState();
+    final timer = _suggestionTimer;
+    if (timer != null) timer.cancel();
+    _suggestionTimer = Timer(const Duration(milliseconds: 280), () {
+      _refreshSuggestions(text);
+    });
+  }
+
+  Future<void> _refreshSuggestions(String keyword) async {
+    if (keyword.isEmpty) {
+      if (mounted) setState(() => _suggestions = const []);
+      return;
+    }
+    try {
+      final words = await context.read<HgApi>().searchSuggestions(keyword);
+      if (!mounted) return;
+      setState(() => _suggestions = words.take(12).toList(growable: false));
+      _pushState();
+    } catch (_) {
+      // 候选词是辅助项，失败不影响搜索。
+    }
+  }
+
+  void _pushState() {
+    unawaited(
+      TvPhoneInputServer.pushState(
+        keyword: _controller.text.trim(),
+        suggestions: _suggestions,
+        hotWords: _hot,
+      ),
+    );
   }
 
   Future<void> _loadHot() async {
@@ -1017,6 +1099,7 @@ class _TvSearchViewState extends State<TvSearchView> {
       final words = await context.read<HgApi>().hotSearchWords();
       if (!mounted) return;
       setState(() => _hot = words.take(24).toList(growable: false));
+      _pushState();
     } catch (_) {
       // Hot words are a convenience; typing still works without them.
     }
@@ -1051,6 +1134,7 @@ class _TvSearchViewState extends State<TvSearchView> {
         _pages = page.pagination.pages;
         _loading = false;
       });
+      _pushState();
     } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -1154,6 +1238,10 @@ class _TvSearchViewState extends State<TvSearchView> {
   @override
   void dispose() {
     _generation++;
+    _suggestionTimer?.cancel();
+    _fieldFocus.removeListener(_onFieldFocusChange);
+    _controller.removeListener(_onFieldChanged);
+    unawaited(TvPhoneInputServer.stop());
     _controller.dispose();
     _fieldFocus.dispose();
     _buttonFocus.dispose();
@@ -1185,7 +1273,7 @@ class _TvSearchViewState extends State<TvSearchView> {
               const SizedBox(width: 12),
               const Expanded(
                 child: Text(
-                  'OK 键呼出输入法 · 上下键切换焦点 · 返回键退出果幕',
+                  'OK 呼出输入法 · 手机浏览器打开下方网址打字 · 返回键退出果幕',
                   style: TextStyle(
                     color: kTvMuted,
                     fontSize: 12,
@@ -1203,10 +1291,35 @@ class _TvSearchViewState extends State<TvSearchView> {
           child: Row(
             children: [
               Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: Focus(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 130),
+                  decoration: BoxDecoration(
+                    color: _fieldFocused
+                        ? kTvOrange.withValues(alpha: 0.1)
+                        : kTvSurface,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: _fieldFocused
+                          ? kTvOrange
+                          : const Color(0xFF3A3D4B),
+                      width: _fieldFocused ? 2.8 : 1.5,
+                    ),
+                    boxShadow: _fieldFocused
+                        ? [
+                            BoxShadow(
+                              color: kTvOrange.withValues(alpha: 0.3),
+                              blurRadius: 16,
+                              spreadRadius: 1,
+                              offset: const Offset(0, 0),
+                            ),
+                          ]
+                        : const [],
+                  ),
+                  child: SizedBox(
+                    height: 48,
+                    child: Focus(
                     onKeyEvent: _handleFieldKey,
+                    onFocusChange: _onWrapperFocusChange,
                     child: TextField(
                     controller: _controller,
                     focusNode: _fieldFocus,
@@ -1226,36 +1339,31 @@ class _TvSearchViewState extends State<TvSearchView> {
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
                       ),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.manage_search_rounded,
-                        color: kTvOrangeSoft,
+                        color: _fieldFocused ? kTvOrange : kTvOrangeSoft,
                         size: 23,
                       ),
                       filled: true,
-                      fillColor: kTvSurface,
+                      fillColor: Colors.transparent,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 15,
                         vertical: 12,
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(13),
-                        borderSide: const BorderSide(
-                          color: Color(0xFF3A3D4B),
-                          width: 1.5,
-                        ),
+                      enabledBorder: const OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(13)),
+                        borderSide: BorderSide(color: Colors.transparent),
                       ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(13),
-                        borderSide: const BorderSide(
-                          color: kTvOrange,
-                          width: 2.4,
-                        ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(13)),
+                        borderSide: BorderSide(color: Colors.transparent),
                       ),
                     ),
                   ),
                 ),
               ),
-              ),
+            ),
+          ),
               TvActionButton(
                 label: '搜索',
                 icon: Icons.search_rounded,
@@ -1265,6 +1373,42 @@ class _TvSearchViewState extends State<TvSearchView> {
             ],
           ),
         ),
+        if (_phoneUrl != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(38, 9, 38, 0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: kTvSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: kTvLine),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.phonelink_rounded,
+                      color: kTvOrangeSoft, size: 16),
+                  const SizedBox(width: 8),
+                  const Text(
+                    '手机同网打字：',
+                    style: TextStyle(
+                      color: kTvMuted,
+                      fontSize: 12.5,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  SelectableText(
+                    _phoneUrl!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (_imeMissing)
           Padding(
             padding: const EdgeInsets.fromLTRB(38, 9, 38, 0),
@@ -1307,6 +1451,34 @@ class _TvSearchViewState extends State<TvSearchView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_suggestions.isNotEmpty) ...[
+              const Row(
+                children: [
+                  Icon(Icons.subject_rounded, color: kTvOrange, size: 19),
+                  SizedBox(width: 6),
+                  Text(
+                    '候选词',
+                    style: TextStyle(
+                      color: kTvText,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      height: 1.25,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 13),
+              Wrap(
+                spacing: 10,
+                runSpacing: 11,
+                children: [
+                  for (final word in _suggestions)
+                    TvChip(label: word, onTap: () => _searchHot(word)),
+                ],
+              ),
+              const SizedBox(height: 22),
+            ],
             const Row(
               children: [
                 Icon(

@@ -10,3 +10,4 @@
 **/*.keystore
 **/*.jks
 hongguo/kotlin-tv/app/src/main/assets/guomu.apk
+release/
