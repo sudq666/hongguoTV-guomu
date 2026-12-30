@@ -17,17 +17,14 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * 果幕安装包随红果一起下发。
+ * 内嵌安装包随红果一起下发（果幕、i短剧各一份）。
  *
- * APK 内置在 assets/guomu.apk 里，不随安装立即展开：第一次用到果幕（打开开关
- * 或点侧栏入口）时才解到缓存目录交给系统安装器，这样平时不多占一份空间，也
- * 不必让用户自己去拷文件。装好后由红果用显式组件唤起，果幕本身不带桌面图标，
- * 所以电视桌面上始终只有一个「红果TV」。
+ * APK 内置在 assets 里，不随安装立即展开：第一次用到才解到缓存目录交给系统安装器，
+ * 平时不多占一份空间，也不必让用户自己拷文件。装好后由宿主用显式组件唤起，
+ * 内嵌包本身不带桌面图标，电视桌面上始终只有一个「红果TV」。
  */
 internal object GuomuInstall {
     private const val TAG = "GuomuInstall"
-    private const val ASSET = "guomu.apk"
-    private const val STAMP = "guomu-bundle.stamp"
 
     enum class Action { OPENED_INSTALLER, NEED_PERMISSION, MISSING_ASSET, FAILED }
 
@@ -38,10 +35,10 @@ internal object GuomuInstall {
         context.packageManager.getPackageArchiveInfo(file.path, 0)
     }.getOrNull()
 
-    fun bundledVersionName(context: Context): String? =
-        bundledApk(context)?.let { archiveInfo(context, it)?.versionName }
+    fun bundledVersionName(context: Context, asset: String): String? =
+        bundledApk(context, asset)?.let { archiveInfo(context, it)?.versionName }
 
-    fun bundledVersionCode(context: Context): Long? = bundledApk(context)?.let {
+    fun bundledVersionCode(context: Context, asset: String): Long? = bundledApk(context, asset)?.let {
         @Suppress("DEPRECATION")
         archiveInfo(context, it)?.versionCode?.toLong()
     }
@@ -49,10 +46,10 @@ internal object GuomuInstall {
     /**
      * 解包是幂等的：缓存文件还在、还是合法 APK、且宿主版本没变，就直接复用。
      */
-    fun bundledApk(context: Context): File? {
+    fun bundledApk(context: Context, asset: String): File? {
         val directory = stagingDir(context)
-        val target = File(directory, ASSET)
-        val stamp = File(directory, STAMP)
+        val target = File(directory, asset)
+        val stamp = File(directory, "stamp-$asset")
         val hostStamp = runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toString()
@@ -60,25 +57,25 @@ internal object GuomuInstall {
         val cached = target.isFile && target.length() > 0 && archiveInfo(context, target) != null
         if (cached && stamp.isFile && stamp.readText().trim() == hostStamp) return target
         return try {
-            context.assets.open(ASSET).use { input ->
+            context.assets.open(asset).use { input ->
                 target.outputStream().use { output -> input.copyTo(output, 1 shl 20) }
             }
             stamp.writeText(hostStamp)
             if (archiveInfo(context, target) == null) {
-                Log.w(TAG, "内置果幕安装包校验失败")
+                Log.w(TAG, "内置安装包 $asset 校验失败")
                 null
             } else {
                 target
             }
         } catch (error: Exception) {
-            Log.w(TAG, "内置果幕安装包解包失败", error)
+            Log.w(TAG, "内置安装包 $asset 解包失败", error)
             if (cached) target else null
         }
     }
 
     /** 把内置安装包交给系统安装器；返回结果只用于给用户一句提示。 */
-    fun install(activity: Activity): Action {
-        val apk = bundledApk(activity) ?: return Action.MISSING_ASSET
+    fun install(activity: Activity, asset: String): Action {
+        val apk = bundledApk(activity, asset) ?: return Action.MISSING_ASSET
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
             val opened = runCatching {
                 activity.startActivity(
@@ -149,9 +146,9 @@ class GuomuInstallResultActivity : Activity() {
 }
 
 private fun installResultText(status: Int): String = when (status) {
-    PackageInstaller.STATUS_FAILURE_ABORTED -> "果幕安装已取消"
-    PackageInstaller.STATUS_FAILURE_BLOCKED -> "系统阻止安装果幕，请允许红果TV安装未知应用"
-    PackageInstaller.STATUS_FAILURE_STORAGE -> "存储空间不足，无法安装果幕"
-    PackageInstaller.STATUS_FAILURE_CONFLICT -> "果幕与已安装版本冲突，请先卸载旧版果幕再试"
-    else -> "果幕安装未完成（状态 $status）"
+    PackageInstaller.STATUS_FAILURE_ABORTED -> "内嵌应用安装已取消"
+    PackageInstaller.STATUS_FAILURE_BLOCKED -> "系统阻止安装内嵌应用，请允许红果TV安装未知应用"
+    PackageInstaller.STATUS_FAILURE_STORAGE -> "存储空间不足，无法安装内嵌应用"
+    PackageInstaller.STATUS_FAILURE_CONFLICT -> "内嵌应用与已安装版本冲突，请先卸载旧版再试"
+    else -> "内嵌应用安装未完成（状态 $status）"
 }

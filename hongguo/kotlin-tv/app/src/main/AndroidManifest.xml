@@ -9,6 +9,7 @@
          会把已装好的果幕当成未安装。 -->
     <queries>
         <package android:name="com.guomu.huangguo"/>
+        <package android:name="app.iduanju"/>
     </queries>
     <application android:label="${appLabel}" android:theme="@style/AppTheme" android:icon="@mipmap/ic_launcher" android:banner="@mipmap/tv_banner" android:allowBackup="false" android:enableOnBackInvokedCallback="false" android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/network_security_config" android:supportsRtl="true">
         <activity android:name="com.hongguotv.nativeapp.GuomuInstallResultActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>

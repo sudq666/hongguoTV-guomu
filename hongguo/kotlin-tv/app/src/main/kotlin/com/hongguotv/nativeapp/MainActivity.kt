@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private val bg get() = TvStyle.background
     private var guomuReturnPending = false
     private var guomuInstallPending = false
+    private var pendingInstallAsset: String? = null
     private var guomuUpdateChecked = false
     private var guomuStatusPainter: (() -> Unit)? = null
     private var pendingBackdropAnchor: View? = null
@@ -456,7 +457,7 @@ class MainActivity : Activity() {
     private var restoreAppearanceFocus = false
     private var settingsAccountStatus: TextView? = null
     private var settingsGroup = 0
-        // 侧栏分类；果幕作为账户下的子页，侧栏仍停在「账户」。
+        // 侧栏分类；开发者模式作为「关于应用」下的子页，侧栏仍停在「关于应用」。
     private var settingsPanel = 0
     private val settingsPositions = IntArray(6)
     private var settingsSidebar = emptyList<View>()
@@ -634,36 +635,85 @@ class MainActivity : Activity() {
     private fun rounded(color: Int, border: Int = Color.TRANSPARENT) =
         TvStyle.shape(this, color, border)
 
-    /** 用内置安装包装/更新果幕，并把结果说人话。 */
-    private fun installGuomu(anchor: View?) {
-        when (GuomuInstall.install(this)) {
+    /** 用内置安装包装/更新指定内嵌应用，并把结果说人话。 */
+    private fun installEmbedded(anchor: View?, app: EmbeddedApp) {
+        pendingInstallAsset = app.asset
+        when (GuomuInstall.install(this, app.asset)) {
             GuomuInstall.Action.OPENED_INSTALLER -> {
                 // 装完回来还要刷新一下设置页上的状态。
                 guomuInstallPending = false
+                pendingInstallAsset = null
                 tvTools.info(
-                    "安装果幕",
-                    "已打开系统安装器，按提示完成安装。装好后返回红果TV，点「果幕」即可进入。",
+                    "安装${app.label}",
+                    "已打开系统安装器，按提示完成安装。装好后返回红果TV，在开发者模式里点「${app.label}」即可进入。",
                     anchor,
                 )
             }
             GuomuInstall.Action.NEED_PERMISSION -> {
                 guomuInstallPending = true
                 tvTools.info(
-                    "安装果幕",
+                    "安装${app.label}",
                     "请先在打开的设置页允许「红果TV」安装应用，然后按返回键回到这里，会自动继续安装。",
                     anchor,
                 )
             }
             GuomuInstall.Action.MISSING_ASSET -> tvTools.info(
-                "安装果幕",
-                "这个安装包里没有找到内置的果幕安装包，请换最新的红果TV安装包。",
+                "安装${app.label}",
+                "这个安装包里没有找到内置的${app.label}安装包，请换最新的红果TV安装包。",
                 anchor,
             )
             GuomuInstall.Action.FAILED -> tvTools.info(
-                "安装果幕",
+                "安装${app.label}",
                 "无法打开系统安装器。请确认系统允许安装未知来源应用，再试一次。",
                 anchor,
             )
+        }
+    }
+
+    /** 侧栏「开发者模式」：弹出果幕 / i短剧选择框。 */
+    private fun showDeveloperChooser(anchor: View?) {
+        if (!GuomuAccess.isEnabled(this)) {
+            catalogShell = null
+            showCatalog(load = false)
+            return
+        }
+        tvTools.choose(
+            title = "开发者模式",
+            labels = EmbeddedApp.ALL.map { it.label },
+            anchor = anchor,
+            onChoice = { index ->
+                EmbeddedApp.ALL.getOrNull(index)?.let { openEmbeddedApp(it, anchor) }
+            },
+        )
+    }
+
+    /** 打开选中的内嵌应用；未安装则拉起内置安装包。 */
+    private fun openEmbeddedApp(app: EmbeddedApp, anchor: View?) {
+        if (!GuomuAccess.isEnabled(this)) {
+            catalogShell = null
+            showCatalog(load = false)
+            return
+        }
+        guomuReturnPending = true
+        when (GuomuAccess.open(this, app)) {
+            GuomuAccess.Launch.NOT_INSTALLED -> {
+                guomuReturnPending = false
+                tvTools.confirm(
+                    "安装${app.label}",
+                    "${app.label}还没装。安装包已经内置在红果TV里，装一次以后就能直接从这里进入。现在安装吗？",
+                    anchor,
+                ) { installEmbedded(anchor, app) }
+            }
+            GuomuAccess.Launch.FAILED -> {
+                guomuReturnPending = false
+                tvTools.info(app.label, "暂时无法打开${app.label}，请稍后重试。", anchor)
+            }
+            GuomuAccess.Launch.DISABLED -> {
+                guomuReturnPending = false
+                catalogShell = null
+                showCatalog(load = false)
+            }
+            GuomuAccess.Launch.LAUNCHED -> Unit
         }
     }
 
@@ -674,16 +724,16 @@ class MainActivity : Activity() {
      */
     private fun promptGuomuUpdateIfNeeded() {
         if (!GuomuAccess.isEnabled(this)) return
-        if (!GuomuAccess.isInstalled(this)) return
-        if (!GuomuAccess.needsInstall(this)) return
-        val bundled = GuomuInstall.bundledVersionCode(this) ?: return
+        if (!GuomuAccess.isInstalled(this, EmbeddedApp.GUOMU)) return
+        if (!GuomuAccess.needsInstall(this, EmbeddedApp.GUOMU)) return
+        val bundled = GuomuInstall.bundledVersionCode(this, EmbeddedApp.GUOMU.asset) ?: return
         if (GuomuAccess.promptedBundledCode(this) == bundled) return
         GuomuAccess.markPromptedBundledCode(this, bundled)
         tvTools.confirm(
             "果幕有新版",
             "红果TV 已经更新，内置的果幕也换成了新版本。现在一起更新果幕吗？\n\n设置、收藏和观看记录都会保留。",
             null,
-        ) { installGuomu(null) }
+        ) { installEmbedded(null, EmbeddedApp.GUOMU) }
     }
 
     /** Verifies the stored PIN with the remote keypad before an action. */
@@ -725,7 +775,7 @@ class MainActivity : Activity() {
                                 if (GuomuAccess.setPin(this, first)) {
                                     onCreated()
                                 } else {
-                                    tvTools.info("果幕密码", "密码保存失败，请重试。", null)
+                                    tvTools.info("开发者模式密码", "密码保存失败，请重试。", null)
                                     onCancel()
                                 }
                             } else {
@@ -1304,35 +1354,7 @@ class MainActivity : Activity() {
         val shell = catalogShell?.takeIf { it.parent === root } ?: CatalogShell(
             this,
             phone = { anchor -> phoneConsole.show(anchor) },
-            guomu = { view ->
-                if (GuomuAccess.isEnabled(this)) {
-                    // Re-checked at launch time, not only when the rail was drawn.
-                    guomuReturnPending = true
-                    when (GuomuAccess.open(this)) {
-                        GuomuAccess.Launch.NOT_INSTALLED -> {
-                            guomuReturnPending = false
-                            tvTools.confirm(
-                                "安装果幕",
-                                "果幕还没装。安装包已经内置在红果TV里，装一次以后就能直接从这里进入。现在安装吗？",
-                                view,
-                            ) { installGuomu(view) }
-                        }
-                        GuomuAccess.Launch.FAILED -> {
-                            guomuReturnPending = false
-                            tvTools.info("果幕", "暂时无法打开果幕，请稍后重试。", view)
-                        }
-                        GuomuAccess.Launch.DISABLED -> {
-                            guomuReturnPending = false
-                            catalogShell = null
-                            showCatalog(load = false)
-                        }
-                        GuomuAccess.Launch.LAUNCHED -> Unit
-                    }
-                } else {
-                    catalogShell = null
-                    showCatalog(load = false)
-                }
-            },
+            developer = { view -> showDeveloperChooser(view) },
             guomuEnabled = GuomuAccess.isEnabled(this),
         ) { next -> switchTab(next) }.also {
             root.removeAllViews()
@@ -2628,7 +2650,7 @@ class MainActivity : Activity() {
         val render: (Int) -> Unit = { index -> renderPanel(index, false) }
         val buttons = categories.mapIndexed { index, title ->
             button(title, onClick = {
-                // 面板编号与分类编号分开看：果幕子页（5）挂在账户（3）下面，点账户要先回到账户面板。
+                // 面板编号与分类编号分开看：开发者模式子页（5）挂在「关于应用」（4）下面。
                 if (settingsPanel != index) renderPanel(index, false)
                 settingsRows.getOrNull(settingsPositions[index].coerceAtMost(settingsRows.lastIndex))?.requestFocus()
             }).apply {
@@ -2638,8 +2660,8 @@ class MainActivity : Activity() {
                 setPadding(dp(22), dp(10), dp(12), dp(10))
                 sidebar.addView(this, lp(-1, -2).apply { bottomMargin = dp(8) })
                 setOnFocusChangeListener { _, focused ->
-                    // 焦点落回账户时若正在看果幕子页，不能重新渲染账户面板，否则子页刚点开就被顶回去。
-                    if (focused && settingsPanel != index && !(index == 3 && settingsPanel == 5)) render(index)
+                    // 焦点落回关于应用时若正在看开发者模式子页，不能重新渲染关于面板，否则子页刚点开就被顶回去。
+                    if (focused && settingsPanel != index && !(index == 4 && settingsPanel == 5)) render(index)
                     background = TvVisual.row(this@MainActivity, focused, settingsGroup == index, category = true)
                     // 焦点在渐变实底上要翻深墨字；只是「当前分类」不着色，字保持可读的前景字。
                     setTextColor(
@@ -2654,14 +2676,14 @@ class MainActivity : Activity() {
         }
         settingsSidebar = buttons
         renderPanel = { index, enterRows ->
-            // index 是面板编号；果幕（5）挂在「账户」（3）下面，侧栏仍高亮账户。
+            // index 是面板编号；开发者模式（5）挂在「关于应用」（4）下面，侧栏仍高亮关于应用。
             settingsPanel = index
-            settingsGroup = if (index == 5) 3 else index
+            settingsGroup = if (index == 5) 4 else index
             entries.clear()
             settingsAccountStatus = null
             content.removeAllViews()
             scroll.scrollTo(0, 0)
-            val heading = if (index == 5) "账户  ·  果幕" else categories[index]
+            val heading = if (index == 5) "关于应用  ·  开发者模式" else categories[index]
             content.addView(text(heading, 20f).apply { setTypeface(null, Typeface.BOLD) })
             content.addView(View(this).apply { setBackgroundColor(TvStyle.outline) }, lp(-1, dp(1)).apply { topMargin = dp(12); bottomMargin = dp(10) })
             when (index) {
@@ -2781,9 +2803,6 @@ class MainActivity : Activity() {
                     })
                     setting("登录与账户管理") { cloudAccount.show() }
                     setting("手机控制台 · 搜索 / 遥控 / 账户片单") { phoneConsole.show(null) }
-                    // 果幕原来是独立分类，现在收到账户里作为子菜单。点进去要把焦点送进右侧，
-                    // 不然焦点留在左栏「账户」上，再按一次确定又被切回账户面板（就是那个死循环）。
-                    setting("果幕  ·  入口、密码与安装") { renderPanel(5, true) }
                 }
                 4 -> {
                     lateinit var about: TextView
@@ -2794,76 +2813,64 @@ class MainActivity : Activity() {
                     license = setting("开源许可") {
                         tvTools.info("开源许可", "本原生版以 GPL-3.0 发布。\n内容协议与加密处理移植自 drpys（22261ad）。\nAndroidX Media3 / OkHttp：Apache-2.0\nKotlin：Apache-2.0\nBouncy Castle：MIT\n完整源码和许可证见 GitHub：N3urda/hongguoTV。", license)
                     }
-                }
-                5 -> {
-                    content.addView(text("果幕的安装包已经内置在红果TV里，这里负责入口和安装：开启后侧边菜单出现「果幕」，点它进入果幕；关闭后入口消失，果幕本身不受影响。", 14f, muted).apply {
-                        setPadding(0, 0, 0, dp(12))
-                    })
-                    lateinit var guomuRow: LinearLayout
-                    guomuRow = toggle("在侧边菜单显示果幕", GuomuAccess.isEnabled(this)) { wanted ->
-                        if (!wanted) {
-                            // Turning it off never asks for the PIN.
-                            GuomuAccess.setEnabled(this, false)
-                            catalogShell = null
-                            showCatalog(load = false)
-                            return@toggle
-                        }
-                        fun reset() {
-                            guomuRow.getChildAt(1)?.let { (it as? SettingsSwitch)?.isChecked = false }
-                            guomuRow.contentDescription = "在侧边菜单显示果幕，关闭，按确定切换"
+                    setting("开发者模式") {
+                        if (GuomuAccess.isEnabled(this)) {
+                            renderPanel(5, true)
+                            return@setting
                         }
                         if (GuomuAccess.hasPin(this)) {
-                            askGuomuPin("开启果幕", "请输入 4 位数字密码", onOk = {
+                            askGuomuPin("开发者模式", "请输入 4 位数字密码", onOk = {
                                 GuomuAccess.setEnabled(this, true)
+                                // 解锁后侧栏要补出「开发者模式」入口：清掉缓存壳，下次进目录重建侧栏。
                                 catalogShell = null
-                                showCatalog(load = false)
-                                if (!GuomuAccess.isInstalled(this)) installGuomu(null)
-                            }, onCancel = { reset() })
+                                renderPanel(5, true)
+                            })
                         } else {
-                            createGuomuPin("设置果幕密码", "首次开启前，请设置 4 位数字密码", onCreated = {
+                            createGuomuPin("设置开发者模式密码", "首次使用，请设置 4 位数字密码", onCreated = {
                                 GuomuAccess.setEnabled(this, true)
                                 catalogShell = null
-                                showCatalog(load = false)
-                                if (!GuomuAccess.isInstalled(this)) installGuomu(null)
-                            }, onCancel = { reset() })
+                                renderPanel(5, true)
+                            })
+                        }
+                    }
+                }
+                5 -> {
+                    content.addView(text("开发者模式内含果幕、i短剧两个内嵌应用；退出红果后需重新输入密码。", 14f, muted).apply {
+                        setPadding(0, 0, 0, dp(12))
+                    })
+                    EmbeddedApp.ALL.forEach { app ->
+                        setting(app.label) { openEmbeddedApp(app, null) }
+                    }
+                    val statusView = text("", 13f, muted).apply {
+                        setPadding(dp(4), dp(2), dp(4), dp(4))
+                    }
+                    fun paintDevStatus() {
+                        statusView.text = EmbeddedApp.ALL.joinToString("　") { app ->
+                            val version = GuomuAccess.installedVersionName(this, app)
+                            when {
+                                version == null -> "${app.label}：未安装"
+                                GuomuAccess.needsInstall(this, app) -> "${app.label}：已装 $version（内置有更新版）"
+                                else -> "${app.label}：已装 $version"
+                            }
                         }
                     }
                     lateinit var pinRow: TextView
-                    pinRow = setting(if (GuomuAccess.hasPin(this)) "修改果幕密码" else "设置果幕密码") {
+                    pinRow = setting(if (GuomuAccess.hasPin(this)) "修改开发者模式密码" else "设置开发者模式密码") {
                         fun created() {
-                            pinRow.text = "修改果幕密码"
-                            tvTools.info("果幕密码", "果幕密码已更新。下次开启果幕时使用新密码。", pinRow)
+                            pinRow.text = "修改开发者模式密码"
+                            tvTools.info("开发者模式密码", "密码已更新，下次进入开发者模式使用新密码。", pinRow)
                         }
                         if (GuomuAccess.hasPin(this)) {
                             askGuomuPin("验证原密码", "修改密码前，请输入当前的 4 位密码", onOk = {
                                 createGuomuPin("设置新密码", "请输入新的 4 位数字密码", onCreated = { created() })
                             })
                         } else {
-                            createGuomuPin("设置果幕密码", "请设置 4 位数字密码", onCreated = { created() })
+                            createGuomuPin("设置开发者模式密码", "请设置 4 位数字密码", onCreated = { created() })
                         }
                     }
-                    lateinit var installRow: TextView
-                    installRow = setting("安装 / 更新果幕") { installGuomu(installRow) }
-                    val statusView = text("", 13f, muted).apply {
-                        setPadding(dp(4), dp(2), dp(4), dp(4))
-                    }
-                    fun paintGuomuStatus() {
-                        val version = GuomuAccess.installedVersionName(this)
-                        statusView.text = if (version != null) {
-                            if (GuomuAccess.needsInstall(this))
-                                "果幕已安装：com.guomu.huangguo · $version —— 主机内置了更新的一版，点上面「安装 / 更新果幕」即可升级（设置与记录都保留）。"
-                            else
-                                "果幕已安装：com.guomu.huangguo · $version"
-                        } else {
-                            "果幕尚未安装。安装包已经内置在本应用里，点上面「安装 / 更新果幕」即可，不用另外拷 APK。"
-                        }
-                    }
-                    paintGuomuStatus()
-                    guomuStatusPainter = { paintGuomuStatus() }
+                    paintDevStatus()
+                    guomuStatusPainter = { paintDevStatus() }
                     content.addView(statusView)
-                    content.addView(text("开启需要输入密码，关闭不需要。忘记密码时可先关闭开关，再重新设置。", 13f, muted).apply {
-                        setPadding(dp(4), dp(2), dp(4), dp(4))
-                    })
                 }
             }
             settingsRows = entries.toList()
@@ -2894,8 +2901,8 @@ class MainActivity : Activity() {
                 )
             }
             nav.forEach { it.nextFocusDownId = buttons[sidebarIndex].id }
-            // 每次重建都在这里把焦点安顿好：进子页（果幕）必须把焦点送进右侧第一行，
-            // 否则焦点留在「账户」上，再按一次确定又切回账户面板 = 子页与账户互相顶来顶去。
+            // 每次重建都在这里把焦点安顿好：进子页（开发者模式）必须把焦点送进右侧第一行，
+            // 否则焦点留在「关于应用」上，再按一次确定又切回关于面板 = 子页与分类互相顶来顶去。
             if (enterRows) {
                 val target = settingsRows.firstOrNull()
                 if (target != null) {
@@ -2917,7 +2924,7 @@ class MainActivity : Activity() {
             row.requestFocus()
             row.post { if (row.isAttachedToWindow) scroll.requestChildFocus(content, row) }
         } else if (settingsPanel == 5) {
-            // 果幕子页：焦点要落在右侧第一行，不能落回「账户」，否则子页会被账户面板顶掉。
+            // 开发者模式子页：焦点要落在右侧第一行，不能落回「关于应用」，否则子页会被顶掉。
             settingsRows.firstOrNull()?.requestFocus()
         } else {
             buttons.getOrNull(settingsGroup)?.requestFocus()
@@ -6011,9 +6018,9 @@ class MainActivity : Activity() {
         }
         if (screen == "catalog" && tab == 6) {
             if (settingsPanel == 5 && settingsRows.any { it.hasFocus() }) {
-                // 果幕是账户的子页，返回键先退回账户。
-                settingsRenderer?.invoke(3)
-                settingsSidebar.getOrNull(3)?.requestFocus()
+                // 开发者模式是关于应用的子页，返回键先退回关于应用。
+                settingsRenderer?.invoke(4)
+                settingsSidebar.getOrNull(4)?.requestFocus()
                 return
             }
             if (settingsRows.any { it.hasFocus() }) { settingsSidebar.getOrNull(settingsGroup)?.requestFocus(); return }
@@ -6257,7 +6264,8 @@ class MainActivity : Activity() {
             // 从「允许安装未知应用」设置页回来：只要已授权就自动接着装。
             if (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) {
                 guomuInstallPending = false
-                if (GuomuInstall.install(this) == GuomuInstall.Action.NEED_PERMISSION) {
+                val asset = pendingInstallAsset ?: EmbeddedApp.GUOMU.asset
+                if (GuomuInstall.install(this, asset) == GuomuInstall.Action.NEED_PERMISSION) {
                     guomuInstallPending = true
                 }
             }

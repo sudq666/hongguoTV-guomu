@@ -19,16 +19,14 @@ import android.widget.TextView
 import java.security.MessageDigest
 
 /**
- * Local switch for the separately installed 果幕 app.
+ * 开发者模式本地门禁：一个密码解锁本次会话，里面并列果幕、i短剧两个内嵌应用。
  *
- * 红果 stays the host: the preference defaults to false, only a correct PIN can
- * turn the entry on, and a plain off switch turns it back off. When the entry is
- * on and 果幕 is installed, the rail item starts that app with its own launcher
- * intent, so 果幕 keeps running exactly as it does standalone.
+ * 解锁状态只留在内存里：退出红果后默认关闭，重新打开需要再到「关于应用」输密码。
+ * 密码摘要持久化，可按现有流程修改；内嵌包的安装/启动由 [GuomuInstall] 与
+ * [EmbeddedApp] 描述共同决定。
  */
 internal object GuomuAccess {
     private const val PREFS = "guomu_tv_settings"
-    private const val KEY_ENABLED = "guomu_enabled"
     private const val KEY_PIN = "guomu_pin_digest"
     private const val KEY_PROMPTED_CODE = "guomu_prompted_bundled_code"
     private const val SALT = "guomu-tv:pin:v2:"
@@ -36,16 +34,20 @@ internal object GuomuAccess {
 
     const val PIN_LENGTH = 4
 
-    /** The 果幕 package name; kept identical to the official build. */
-    const val PACKAGE = "com.guomu.huangguo"
+    /** 会话级解锁态：进程退出即清零，不写进 prefs。 */
+    @Volatile
+    private var unlocked = false
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
+    /** 本次会话是否已解锁开发者模式（未持久化）。 */
+    fun isEnabled(context: Context): Boolean = unlocked
 
-    fun setEnabled(context: Context, enabled: Boolean): Boolean =
-        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).commit()
+    /** 解锁 / 锁定本次会话。 */
+    fun setEnabled(context: Context, enabled: Boolean) {
+        unlocked = enabled
+    }
 
     fun hasPin(context: Context): Boolean =
         !prefs(context).getString(KEY_PIN, null).isNullOrBlank()
@@ -70,44 +72,45 @@ internal object GuomuAccess {
     fun isValidPin(pin: String): Boolean = pin.length == PIN_LENGTH && pin.all { it in '0'..'9' }
 
     /**
-     * 果幕没有桌面图标，且宿主 targetSdk 已进入包可见性时代，所以一律用
-     * getPackageInfo 判断是否安装（清单里已用 <queries> 声明了这个包名）。
+     * 内嵌包没有桌面图标，宿主 targetSdk 已进入包可见性时代，所以一律用
+     * getPackageInfo 判断是否安装（清单 <queries> 已声明对应包名）。
      */
-    fun installedVersionName(context: Context): String? = runCatching {
+    fun installedVersionName(context: Context, app: EmbeddedApp): String? = runCatching {
         if (Build.VERSION.SDK_INT >= 33) {
             context.packageManager.getPackageInfo(
-                PACKAGE,
+                app.packageName,
                 PackageManager.PackageInfoFlags.of(0),
             )
         } else {
             @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(PACKAGE, 0)
+            context.packageManager.getPackageInfo(app.packageName, 0)
         }.versionName
     }.getOrNull()
 
-    fun isInstalled(context: Context): Boolean = installedVersionName(context) != null
+    fun isInstalled(context: Context, app: EmbeddedApp): Boolean =
+        installedVersionName(context, app) != null
 
-    /** 已装果幕的 versionCode，用于和宿主内置的那份比较、判断是否需要更新。 */
-    fun installedVersionCode(context: Context): Long? = runCatching {
+    /** 已装内嵌包的 versionCode，用于和宿主内置的那份比较、判断是否需要更新。 */
+    fun installedVersionCode(context: Context, app: EmbeddedApp): Long? = runCatching {
         val info = if (Build.VERSION.SDK_INT >= 33) {
-            context.packageManager.getPackageInfo(PACKAGE, PackageManager.PackageInfoFlags.of(0))
+            context.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0))
         } else {
             @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(PACKAGE, 0)
+            context.packageManager.getPackageInfo(app.packageName, 0)
         }
         @Suppress("DEPRECATION")
         info.versionCode.toLong()
     }.getOrNull()
 
     /** 内置包比已装的更新（或尚未安装）时为 true。 */
-    fun needsInstall(context: Context): Boolean {
-        val bundled = GuomuInstall.bundledVersionCode(context) ?: return false
-        val installed = installedVersionCode(context) ?: return true
+    fun needsInstall(context: Context, app: EmbeddedApp): Boolean {
+        val bundled = GuomuInstall.bundledVersionCode(context, app.asset) ?: return false
+        val installed = installedVersionCode(context, app) ?: return true
         return bundled > installed
     }
 
     /**
-     * 宿主在线更新后，内置的果幕也跟着换了新版本，但系统只装宿主、不会动果幕。
+     * 宿主在线更新后，内置的内嵌包也跟着换了新版本，但系统只装宿主、不会动它。
      * 这里记住"已经就某个内置版本提醒过"，同一个内置版本不再重复打扰。
      */
     fun promptedBundledCode(context: Context): Long =
@@ -120,24 +123,26 @@ internal object GuomuAccess {
     enum class Launch { LAUNCHED, DISABLED, NOT_INSTALLED, FAILED }
 
     /** Enabled state is re-checked here, not only when the rail was drawn. */
-    fun open(context: Context): Launch {
+    fun open(context: Context, app: EmbeddedApp): Launch {
         if (!isEnabled(context)) return Launch.DISABLED
-        if (!isInstalled(context)) return Launch.NOT_INSTALLED
+        if (!isInstalled(context, app)) return Launch.NOT_INSTALLED
         val manager = context.packageManager
-        // 先走常规启动入口（用户自行装过带图标的版本），再走显式组件（内置版）。
-        val explicit = Intent()
-            .setComponent(ComponentName(PACKAGE, "$PACKAGE.MainActivity"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // 优先走内置指定的显式组件（确保 i短剧 落到 TV 入口 TvActivity，而不是手机 MainActivity）；
+        // 显式组件失败时再回退系统 launcher 意图。
+        val explicit = app.activity?.let {
+            Intent().setComponent(ComponentName(app.packageName, it))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         val candidates = listOfNotNull(
-            manager.getLaunchIntentForPackage(PACKAGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             explicit,
+            manager.getLaunchIntentForPackage(app.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         for (intent in candidates) {
             try {
                 context.startActivity(intent)
                 return Launch.LAUNCHED
             } catch (error: Exception) {
-                Log.w(TAG, "果幕启动失败（${intent.component}）", error)
+                Log.w(TAG, "${app.label} 启动失败（${intent.component}）", error)
             }
         }
         return Launch.FAILED

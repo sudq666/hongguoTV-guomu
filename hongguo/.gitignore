@@ -15,6 +15,8 @@ __pycache__/
 *.py[cod]
 *.apk
 *.aab
+# i短剧内嵌包随红果仓库一起自包含提交；果幕包由 CI 现场构建，不入库。
+!kotlin-tv/app/src/main/assets/iduanju.apk
 
 # Local credentials and signing material
 .env

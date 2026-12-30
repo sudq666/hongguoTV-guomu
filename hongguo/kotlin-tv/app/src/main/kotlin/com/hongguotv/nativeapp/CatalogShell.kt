@@ -18,7 +18,7 @@ internal interface HandlesHorizontalKeys
 internal class CatalogShell(
     context: Context,
     private val phone: (View) -> Unit = {},
-    private val guomu: (View) -> Unit = {},
+    private val developer: (View) -> Unit = {},
     guomuEnabled: Boolean = false,
     private val navigate: (Int) -> Unit,
 ) : LinearLayout(context) {
@@ -26,7 +26,7 @@ internal class CatalogShell(
     private val rail = LinearLayout(context).apply { orientation = VERTICAL }
     private val destinations = buildList {
         addAll(listOf(0 to "首页", 8 to "随心看", 1 to "找剧", 7 to "搜索", 2 to "排行榜", 3 to "我的", 9 to "扫码"))
-        if (guomuEnabled) add(20 to "果幕")
+        if (guomuEnabled) add(20 to "开发者模式")
         add(6 to "设置")
     }
     private val buttons = mutableListOf<TextView>()
@@ -58,19 +58,25 @@ internal class CatalogShell(
         })
         destinations.forEach { (index, label) ->
             if (index == 9) rail.addView(Space(context), LayoutParams(1, 0, 1f))
+            // 开发者模式是 5 字长名，侧栏较窄，字号和内边距收紧一点以保证整名显示完整。
+            val devEntry = index == 20
             val button = TextView(context).apply {
                 id = View.generateViewId()
                 text = label
                 if (index == 9) contentDescription = "手机扫码控制"
-                if (index == 20) contentDescription = "果幕短剧"
-                textSize = if (compact) 13f else 14f
+                if (index == 20) contentDescription = "开发者模式"
+                textSize = when {
+                    devEntry -> 11f
+                    compact -> 13f
+                    else -> 14f
+                }
                 maxLines = 1
                 isFocusable = true
                 isClickable = true
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(if (compact) 6 else 10), dp(8), dp(if (compact) 6 else 10))
-                compoundDrawablePadding = dp(9)
-                setCompoundDrawablesWithIntrinsicBounds(TvGlyph(index, dp(18), TvStyle.muted), null, null, null)
+                setPadding(dp(if (devEntry) 8 else 10), dp(if (compact) 6 else 10), dp(if (devEntry) 4 else 8), dp(if (compact) 6 else 10))
+                compoundDrawablePadding = dp(if (devEntry) 4 else 9)
+                setCompoundDrawablesWithIntrinsicBounds(TvGlyph(index, dp(if (devEntry) 14 else 18), TvStyle.muted), null, null, null)
                 isSelected = index == selectedDestination
                 fun paint() {
                     paintNavigation(this)
@@ -79,7 +85,7 @@ internal class CatalogShell(
                 setOnClickListener {
                     when (index) {
                         9 -> phone(this)
-                        20 -> guomu(this)
+                        20 -> developer(this)
                         else -> if (index != selectedDestination) navigate(index) else restoreContent()
                     }
                 }
