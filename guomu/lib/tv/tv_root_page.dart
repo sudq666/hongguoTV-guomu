@@ -9,7 +9,6 @@ import '../hg/models/hg_models.dart';
 import '../hg/services/tv_phone_input_server.dart';
 import '../hg/widgets/secure_cover.dart';
 import 'tv_detail_page.dart';
-import 'tv_posts_view.dart';
 import 'tv_rank_view.dart';
 import 'tv_widgets.dart';
 
@@ -22,7 +21,7 @@ class TvRootPage extends StatefulWidget {
 }
 
 class _TvRootPageState extends State<TvRootPage> {
-  static const _tabs = ['首页', '找剧', '吃瓜', '榜单', '搜索'];
+  static const _tabs = ['首页', '找剧', '榜单', '搜索'];
 
   /// 两次返回键的有效间隔：超过这段时间就重新提示，不直接退出。
   static const _exitWindow = Duration(seconds: 2);
@@ -31,9 +30,16 @@ class _TvRootPageState extends State<TvRootPage> {
   OverlayEntry? _exitHint;
   Timer? _exitHintTimer;
 
-  void _selectTab(int index) {
-    if (_tab == index) return;
-    setState(() => _tab = index);
+  /// 顶栏焦点作用域：用来判断当前焦点是否停留在分类栏。
+  final FocusNode _topBarScope = FocusNode(debugLabel: 'tv-topbar-scope');
+  late final List<FocusNode> _tabNodes =
+      List.generate(_tabs.length, (_) => FocusNode(debugLabel: 'tv-tab'));
+
+  @override
+  void initState() {
+    super.initState();
+    // 进入果幕时焦点默认落在首页顶栏。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tabNodes[0].requestFocus());
   }
 
   @override
@@ -41,13 +47,41 @@ class _TvRootPageState extends State<TvRootPage> {
     _exitHintTimer?.cancel();
     _exitHint?.remove();
     _exitHint = null;
+    _topBarScope.dispose();
+    for (final node in _tabNodes) {
+      node.dispose();
+    }
     super.dispose();
   }
+
+  void _selectTab(int index) {
+    if (_tab == index) return;
+    setState(() => _tab = index);
+    _tabNodes[index].requestFocus();
+  }
+
+  bool _isWithinTopBar(FocusNode? node) {
+    var n = node;
+    while (n != null) {
+      if (identical(n, _topBarScope)) return true;
+      n = n.parent;
+    }
+    return false;
+  }
+
+  /// 焦点从浏览区回到当前分类的顶栏。
+  void _focusTopBar() => _tabNodes[_tab].requestFocus();
 
   /// 与 StarScout TV 版一致的退出方式：第一次按返回只提示，2 秒内再按才退出。
   /// 退出后 Activity 结束，自然回到红果。
   void _handleBack(bool didPop, Object? result) {
     if (didPop) return;
+    // 焦点还在浏览区：先回到分类顶栏，不退出。
+    if (!_isWithinTopBar(FocusManager.instance.primaryFocus)) {
+      _focusTopBar();
+      return;
+    }
+    // 焦点已在顶栏：才走两次返回退出。
     final now = DateTime.now();
     final last = _lastBackAt;
     if (last != null && now.difference(last) <= _exitWindow) {
@@ -126,15 +160,18 @@ class _TvRootPageState extends State<TvRootPage> {
         ),
         child: Column(
           children: [
-            _TopBar(tab: _tab, onSelect: _selectTab),
+            Focus(
+              focusNode: _topBarScope,
+              canRequestFocus: false,
+              child: _TopBar(tab: _tab, onSelect: _selectTab, tabNodes: _tabNodes),
+            ),
             Expanded(
               child: KeyedSubtree(
                 key: ValueKey<int>(_tab),
                 child: switch (_tab) {
                   0 => const TvHomeView(),
                   1 => const TvBrowseView(),
-                  2 => const TvChiguaView(),
-                  3 => const TvRankView(),
+                  2 => const TvRankView(),
                   _ => const TvSearchView(),
                 },
               ),
@@ -147,10 +184,15 @@ class _TvRootPageState extends State<TvRootPage> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.tab, required this.onSelect});
+  const _TopBar({
+    required this.tab,
+    required this.onSelect,
+    required this.tabNodes,
+  });
 
   final int tab;
   final ValueChanged<int> onSelect;
+  final List<FocusNode> tabNodes;
 
   @override
   Widget build(BuildContext context) {
@@ -169,6 +211,7 @@ class _TopBar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TvFocusable(
+                focusNode: tabNodes[i],
                 onTap: () => onSelect(i),
                 builder: (context, focused) {
                   final selected = tab == i;
