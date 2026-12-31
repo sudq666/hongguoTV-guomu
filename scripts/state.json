@@ -1,6 +1,14 @@
 {
   "hongguo": "2ee83941702e2c5cf072199bbdb7ba158b991d58",
   "guomu": "dec4f3b1aca36fb28883dbbafa8d2f0410d4839e",
-  "versionCode": 260000019,
-  "versionPrefix": "0.16.37"
+  "iduanju": {
+    "tag": "v1.0.42-android",
+    "asset": "video-diy-1.0.42-android.apk",
+    "size": 28191833,
+    "sha256": "338fce58cb7a241a968bd5f94a3f6efaabf017e8daff8cdfd0e075d5cc3f0eb7",
+    "versionCode": 142,
+    "versionName": "1.0.42-android"
+  },
+  "versionCode": 260000029,
+  "versionName": "1.0.15"
 }

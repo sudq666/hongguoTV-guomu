@@ -12,8 +12,11 @@ conflicts="$tmp/conflicts.txt"
 
 fetch_zip() { # $1 owner/repo  $2 sha  $3 目标目录 → 打印解压后的根目录
   local repo="$1" sha="$2" dest="$3"
-  curl -fsSL -H 'User-Agent: hongguo-upstream-sync' \
-    -H "Authorization: Bearer ${GH_TOKEN:-none}" \
+  local hdr=(-H 'User-Agent: hongguo-upstream-sync')
+  if [ -n "${GH_TOKEN:-}" ] && [ "${GH_TOKEN:-none}" != "none" ]; then
+    hdr+=(-H "Authorization: Bearer $GH_TOKEN")
+  fi
+  curl -fsSL "${hdr[@]}" \
     "https://api.github.com/repos/$repo/zipball/$sha" -o "$tmp/up.zip"
   mkdir -p "$dest"
   unzip -qo "$tmp/up.zip" -d "$dest"

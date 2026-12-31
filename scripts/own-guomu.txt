@@ -4,9 +4,14 @@ pubspec.yaml
 analysis_options.yaml
 lib/main.dart
 lib/hg/app.dart
+lib/hg/app_flags.dart
 lib/hg/theme/hg_theme.dart
+lib/hg/widgets/hg_article_video.dart
 lib/hg/widgets/hg_video_controller_native.dart
 lib/hg/widgets/hg_video_controller_web.dart
+lib/hg/services/tv_phone_input_server.dart
+lib/hg/services/tv_phone_input_server_native.dart
+lib/hg/services/tv_phone_input_server_web.dart
 lib/tv/
 android/gradle.properties
 android/gradle/wrapper/gradle-wrapper.properties

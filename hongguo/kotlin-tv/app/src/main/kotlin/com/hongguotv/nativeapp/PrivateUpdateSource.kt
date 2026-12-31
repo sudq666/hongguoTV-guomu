@@ -7,8 +7,8 @@ package com.hongguotv.nativeapp
 // 仓库已公开，客户端匿名访问即可；不内嵌长寿命访问令牌（避免反编译泄露）。
 //
 // 这一版把“发布信息”改成机器可读字段（写在 Release 正文里）：
-//   versionCode=260000014
-//   versionName=0.16.37-guomu.switch.10
+//   versionCode=260000030
+//   versionName=1.0.16
 //   minSdk=24
 //   size=36083953
 //   sha256=<64 位十六进制>
@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * 走 GitHub 官方 API 读取自有公开仓库的最新 Release：
  * - 正文里的 `versionCode/versionName/minSdk/size/sha256/apk` 是权威信息；
- * - 标签形如 `switch-260000014`，末尾数字只作 versionCode 兜底；
+ * - 标签形如 `release-1.0.16`，正文 versionCode 是权威值，标签里的数字只作兜底；
  * - 下载优先级：正文 `apk` 自建直链 > gh-proxy/ghproxy.net 镜像前缀的浏览器直链 > github.com 直连。
  */
 internal class PrivateUpdateSource private constructor(

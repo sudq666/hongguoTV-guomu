@@ -5993,7 +5993,15 @@ class MainActivity : Activity() {
     }
 
     private fun confirmExit() {
-        tvTools.confirm("退出应用", "确定退出？", currentFocus) { finish() }
+        tvTools.confirm("退出应用", "确定退出？", currentFocus) {
+            // 退出即锁定开发者模式：清掉会话解锁态并真正结束进程。
+            // 否则进程被系统缓存保留时，单例里的解锁态会残留，重进仍处于已解锁状态。
+            GuomuAccess.setEnabled(this, false)
+            finishAffinity()
+            main.postDelayed({
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }, 150)
+        }
     }
 
     private fun goBack() {
