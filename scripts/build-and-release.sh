@@ -129,9 +129,8 @@ out="hongguo-tv-${vname}.apk"
 cp "$apk" "$out"
 gvcode=$("$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging "$apk" 2>/dev/null | head -1 || true)
 
-gh release create "$tag" "$out" \
-  --title "$vname" \
-  --notes "自动跟随上游：hongguo ${UP_HONGGUO:0:7} / dramora ${UP_GUOMU:0:7} / i短剧 ${id_embedded_tag}
+cat > "$RUNNER_TEMP/notes.md" <<NOTES
+自动跟随上游：hongguo ${UP_HONGGUO:0:7} / dramora ${UP_GUOMU:0:7} / i短剧 ${id_embedded_tag}
 
 - 果幕 ${gname}+${gnext}，编译期强制电视布局（GUOMU_FORCE_TV=true）
 - i短剧 ${id_embedded_tag}，随红果安装包内嵌下发
@@ -142,7 +141,23 @@ versionCode=$vnext
 versionName=$vname
 minSdk=24
 size=$size
-sha256=$sha"
+sha256=$sha
+NOTES
+
+for attempt in 1 2 3; do
+  if gh release create "$tag" "$out" \
+      --title "$vname" \
+      --notes-file "$RUNNER_TEMP/notes.md"; then
+    break
+  fi
+  if [ "$attempt" -lt 3 ]; then
+    echo "发版第 $attempt 次返回错误，10 秒后重试..."
+    sleep 10
+  else
+    echo "发版三次均失败"
+    exit 1
+  fi
+done
 
 # ---------- 7. 回写状态 ----------
 python3 - "$vnext" "$vname" "$UP_HONGGUO" "$UP_GUOMU" "$id_embedded_tag" "$IDUANJU_ASSET" "$id_embedded_size" "$id_embedded_sha" <<'PY'
