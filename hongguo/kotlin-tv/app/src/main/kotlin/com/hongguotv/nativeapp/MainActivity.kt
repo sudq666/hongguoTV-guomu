@@ -6029,7 +6029,10 @@ class MainActivity : Activity() {
         }
         // 焦点退到侧栏「设置」时，返回键先回到首页（导航首项），不弹退出确认窗；
         // 其它栏目停在侧栏焦点上时，返回才走退出二次确认。
-        if (screen == "catalog" && catalogShell?.hasNavigationFocus == true) {
+        // 注意：壳引用可能被置空（如解锁开发者模式后等待重建），不能只靠它判定导航焦点，
+        // 否则焦点停在顶部导航项上时会被兜底分支漏掉、退不回首页。
+        val navigationFocused = catalogShell?.hasNavigationFocus == true || nav.any { it.hasFocus() }
+        if (screen == "catalog" && navigationFocused) {
             if (tab == 6 && nav.getOrNull(6)?.hasFocus() == true) {
                 switchTab(0)
                 return
@@ -6305,7 +6308,7 @@ class MainActivity : Activity() {
         main.post(tick)
         updater.resume()
         if (library.isLoaded) {
-            if (initialCatalogPending) showCatalog(load = true)
+            if (initialCatalogPending) showCatalog(load = true, focusNav = true)
             else if (restoreStoppedPage) {
                 restoreStoppedPage = false
                 when (screen) {
