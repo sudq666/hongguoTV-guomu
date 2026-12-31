@@ -118,9 +118,9 @@ fi
 apk="hongguo/kotlin-tv/app/build/platform/outputs/apk/release/app-release.apk"
 [ -f "$apk" ] || { echo "没有找到红果 release 产物"; exit 1; }
 
-# 把默认版本号也写回，保证本地再编时一致
-sed -i "s/?: 2600000[0-9][0-9]/?: $vnext/" hongguo/kotlin-tv/app/build.gradle.kts
-sed -i -E "s/(\"HONGGUOTV_VERSION_NAME\"\) \?: \"[^\"]*\"/\1 ?: \"$vname\"/" hongguo/kotlin-tv/app/build.gradle.kts
+# 把默认版本号也写回，保证本地再编时一致（兜底回写失败不阻断发版）
+sed -i "s/?: 2600000[0-9][0-9]/?: $vnext/" hongguo/kotlin-tv/app/build.gradle.kts || true
+sed -i "s/System.getenv(\"HONGGUOTV_VERSION_NAME\") ?: \"[^\"]*\"/System.getenv(\"HONGGUOTV_VERSION_NAME\") ?: \"$vname\"/" hongguo/kotlin-tv/app/build.gradle.kts || true
 
 # ---------- 6. 发布 ----------
 sha=$(sha256sum "$apk" | cut -d' ' -f1)
