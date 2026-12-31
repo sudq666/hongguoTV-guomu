@@ -9,6 +9,7 @@ import '../hg/models/hg_models.dart';
 import '../hg/services/tv_phone_input_server.dart';
 import '../hg/widgets/secure_cover.dart';
 import 'tv_detail_page.dart';
+import 'tv_qr_image.dart';
 import 'tv_rank_view.dart';
 import 'tv_widgets.dart';
 
@@ -1041,6 +1042,8 @@ class _TvSearchViewState extends State<TvSearchView> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _fieldFocus = FocusNode(debugLabel: 'tv-search-field');
   final FocusNode _buttonFocus = FocusNode(debugLabel: 'tv-search-button');
+  final FocusNode _scanFocus = FocusNode(debugLabel: 'tv-search-scan');
+  OverlayEntry? _qrOverlay;
   final List<HgVideoCard> _results = [];
   List<String> _hot = const [];
   List<String> _suggestions = const [];
@@ -1093,6 +1096,29 @@ class _TvSearchViewState extends State<TvSearchView> {
     } catch (_) {
       // 手机网页输入是兜底通道，起不来不影响电视端搜索。
     }
+  }
+
+  void _closeQrPanel() {
+    _qrOverlay?.remove();
+    _qrOverlay = null;
+  }
+
+  void _openQrPanel() {
+    final url = _phoneUrl;
+    if (url == null) return;
+    _closeQrPanel();
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    _qrOverlay = OverlayEntry(
+      builder: (context) => _QrSearchDialog(
+        url: url,
+        onClose: () {
+          _closeQrPanel();
+          if (mounted) _scanFocus.requestFocus();
+        },
+      ),
+    );
+    overlay.insert(_qrOverlay!);
   }
 
   void _onPhoneSubmit(String keyword) {
@@ -1284,10 +1310,13 @@ class _TvSearchViewState extends State<TvSearchView> {
     _suggestionTimer?.cancel();
     _fieldFocus.removeListener(_onFieldFocusChange);
     _controller.removeListener(_onFieldChanged);
+    _qrOverlay?.remove();
+    _qrOverlay = null;
     unawaited(TvPhoneInputServer.stop());
     _controller.dispose();
     _fieldFocus.dispose();
     _buttonFocus.dispose();
+    _scanFocus.dispose();
     super.dispose();
   }
 
@@ -1316,7 +1345,7 @@ class _TvSearchViewState extends State<TvSearchView> {
               const SizedBox(width: 12),
               const Expanded(
                 child: Text(
-                  'OK 呼出输入法 · 手机浏览器打开下方网址打字 · 返回键退出果幕',
+                  'OK 呼出输入法 · 选「扫码」用手机打字 · 返回键退出果幕',
                   style: TextStyle(
                     color: kTvMuted,
                     fontSize: 12,
@@ -1413,45 +1442,17 @@ class _TvSearchViewState extends State<TvSearchView> {
                 focusNode: _buttonFocus,
                 onTap: _search,
               ),
+              const SizedBox(width: 12),
+              TvActionButton(
+                label: '扫码',
+                icon: Icons.phonelink_rounded,
+                primary: false,
+                focusNode: _scanFocus,
+                onTap: _openQrPanel,
+              ),
             ],
           ),
         ),
-        if (_phoneUrl != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(38, 9, 38, 0),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: kTvSurface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: kTvLine),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.phonelink_rounded,
-                      color: kTvOrangeSoft, size: 16),
-                  const SizedBox(width: 8),
-                  const Text(
-                    '手机同网打字：',
-                    style: TextStyle(
-                      color: kTvMuted,
-                      fontSize: 12.5,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                  SelectableText(
-                    _phoneUrl!,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         if (_imeMissing)
           Padding(
             padding: const EdgeInsets.fromLTRB(38, 9, 38, 0),
@@ -1677,6 +1678,131 @@ class _TvSearchViewState extends State<TvSearchView> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 搜索扫码弹窗：二维码 + 步骤 + 地址 + 局域网提示，遥控器按钮或返回键关闭。
+class _QrSearchDialog extends StatelessWidget {
+  const _QrSearchDialog({required this.url, required this.onClose});
+
+  final String url;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.escape ||
+                event.logicalKey == LogicalKeyboardKey.goBack)) {
+          onClose();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: GestureDetector(
+        onTap: onClose,
+        child: Container(
+          color: const Color(0xB3000000),
+          alignment: Alignment.center,
+          child: GestureDetector(
+            onTap: () {},
+            child: Container(
+              width: 580,
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: kTvSurface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: kTvLine, width: 1.5),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    '手机扫码，在手机上打字',
+                    style: TextStyle(
+                      color: kTvText,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      TvQrImage(url: url, size: 180),
+                      const SizedBox(width: 26),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '① 手机扫码，用浏览器打开网页',
+                              style: TextStyle(
+                                color: kTvText,
+                                fontSize: 15.5,
+                                height: 1.7,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                            Text(
+                              '② 在手机上输入剧名或关键词',
+                              style: TextStyle(
+                                color: kTvText,
+                                fontSize: 15.5,
+                                height: 1.7,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                            Text(
+                              '③ 发送后电视自动回填并搜索',
+                              style: TextStyle(
+                                color: kTvText,
+                                fontSize: 15.5,
+                                height: 1.7,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  SelectableText(
+                    url,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '手机和电视连同一台路由器即可，不走公网。',
+                    style: TextStyle(
+                      color: kTvMuted,
+                      fontSize: 12.5,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  TvActionButton(
+                    label: '关闭扫码',
+                    icon: Icons.close_rounded,
+                    autofocus: true,
+                    onTap: onClose,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

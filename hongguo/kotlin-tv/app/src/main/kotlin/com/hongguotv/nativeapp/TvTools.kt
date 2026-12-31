@@ -494,7 +494,7 @@ class TvTools(private val activity: Activity) {
             AlertDialog.Builder(activity)
                 .setTitle(inputTitle)
                 .setView(content)
-                .setNegativeButton("关闭", null)
+                .setNegativeButton("关闭扫码", null)
                 .setPositiveButton("连接帮助", null)
         if (addresses.size > 1) builder.setNeutralButton("切换地址", null)
         val next = builder.create()
@@ -567,11 +567,15 @@ class TvTools(private val activity: Activity) {
                     val instructions = column()
                     instructions.addView(
                         label(
-                            "${selected.label} · ${selected.address}\n手机扫码后，用浏览器打开并提交。\n需要同一局域网；二维码有效 5 分钟。",
+                            "① 手机扫码，用浏览器打开网页\n② 在手机上输入剧名或关键词\n③ 发送后电视自动回填并搜索",
                             16f,
                         )
                     )
-                    instructions.addView(label(session.url, 12f))
+                    instructions.addView(label("${selected.label} · ${selected.address}", 13f))
+                    instructions.addView(label(session.url, 14f))
+                    instructions.addView(
+                        label("手机和电视连同一台路由器即可，不走公网；二维码有效 5 分钟。", 13f)
+                    )
                     row.addView(instructions, LinearLayout.LayoutParams(0, -2, 1f))
                     content.addView(row)
                     status.text = "等待手机连接…"

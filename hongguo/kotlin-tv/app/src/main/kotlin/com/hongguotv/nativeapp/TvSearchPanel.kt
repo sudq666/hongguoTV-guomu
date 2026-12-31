@@ -18,6 +18,7 @@ internal class TvSearchPanel(
     private val upper: View,
     fetch: (String) -> List<String>,
     private val search: (String) -> Unit,
+    private val onScanPhone: (View) -> Unit = {},
 ) : LinearLayout(context) {
     val input =
         EditText(context).apply {
@@ -126,6 +127,15 @@ internal class TvSearchPanel(
             }
     }
 
+    // 手机扫码回填后直接填入并搜索，供宿主把扫码结果接回面板。
+    fun fillAndSearch(value: String) {
+        val clean = value.trim().take(80)
+        if (clean.isEmpty()) return
+        input.setText(clean)
+        input.setSelection(clean.length)
+        submit(clean)
+    }
+
     // 替换输入框当前选区；没有选区时，在光标位置插入字符。
     private fun insert(value: String) {
         hideKeyboard()
@@ -207,6 +217,7 @@ internal class TvSearchPanel(
                     (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                         .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
                 },
+                action("扫码") { onScanPhone(it) },
             )
         actions.chunked(3).forEach { row ->
             val line = LinearLayout(context)

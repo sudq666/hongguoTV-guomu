@@ -1489,8 +1489,21 @@ class MainActivity : Activity() {
                     nav[tab],
                     repository::searchSuggestions,
                     ::runSearch,
-
-                )
+                ) { anchor ->
+                    tvTools.phoneInput(
+                        anchor,
+                        inputTitle = "手机扫码，在手机上打字",
+                        pageTitle = "在电视上搜索",
+                        pagePrompt = "输入剧名或关键词，电视会自动搜索全部短剧和漫剧。",
+                        inputPlaceholder = "输入剧名或关键词",
+                    ) { q, _ ->
+                        val keyword = q?.trim().orEmpty()
+                        if (keyword.isNotEmpty()) {
+                            (searchInput as? EditText)?.setText(keyword)
+                            runSearch(keyword)
+                        }
+                    }
+                }
             tvSearchPanel = panel
             searchEditState?.let { panel.restore(it) }
             if (query.isNotBlank()) { panel.resultTitle(query); panel.showResults() }
