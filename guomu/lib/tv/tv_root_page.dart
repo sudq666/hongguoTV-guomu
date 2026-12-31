@@ -1044,6 +1044,8 @@ class _TvSearchViewState extends State<TvSearchView> {
   final FocusNode _buttonFocus = FocusNode(debugLabel: 'tv-search-button');
   final FocusNode _scanFocus = FocusNode(debugLabel: 'tv-search-scan');
   OverlayEntry? _qrOverlay;
+  /// 扫码弹窗是否打开；打开期间拦截返回键，先关弹窗而不是退出/回顶栏。
+  bool _qrOpen = false;
   final List<HgVideoCard> _results = [];
   List<String> _hot = const [];
   List<String> _suggestions = const [];
@@ -1101,6 +1103,7 @@ class _TvSearchViewState extends State<TvSearchView> {
   void _closeQrPanel() {
     _qrOverlay?.remove();
     _qrOverlay = null;
+    if (_qrOpen) setState(() => _qrOpen = false);
   }
 
   void _openQrPanel() {
@@ -1119,6 +1122,7 @@ class _TvSearchViewState extends State<TvSearchView> {
       ),
     );
     overlay.insert(_qrOverlay!);
+    setState(() => _qrOpen = true);
   }
 
   void _onPhoneSubmit(String keyword) {
@@ -1322,7 +1326,16 @@ class _TvSearchViewState extends State<TvSearchView> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return PopScope(
+      canPop: !_qrOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        // 弹窗打开时返回键先关弹窗；弹窗已关再由外层处理退出/回退。
+        if (!didPop && _qrOpen) {
+          _closeQrPanel();
+          if (mounted) _scanFocus.requestFocus();
+        }
+      },
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
@@ -1477,6 +1490,7 @@ class _TvSearchViewState extends State<TvSearchView> {
           ),
         Expanded(child: _buildBody()),
       ],
+      ),
     );
   }
 
