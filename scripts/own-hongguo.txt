@@ -10,6 +10,8 @@ kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/FeedPlayback.kt
 kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/GuomuAccess.kt
 kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/GuomuInstall.kt
 kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/MainActivity.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/TvSearchPanel.kt
+kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/TvTools.kt
 kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/PlaybackRenderers.kt
 kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/PrivateUpdateSource.kt
 kotlin-tv/app/src/main/kotlin/com/hongguotv/nativeapp/TvGlyph.kt

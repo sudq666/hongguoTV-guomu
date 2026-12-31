@@ -39,10 +39,10 @@ def props(path):
 props('hongguo/kotlin-tv/keystore.properties')
 props('guomu/android/key.properties')
 with open('hongguo/kotlin-tv/update.properties', 'w') as f:
-    f.write("owner=%s\nrepo=%s\ntoken=%s\n"
+    # 仓库公开，客户端匿名访问即可；不把 Actions 令牌编进安装包（避免反编译泄露）。
+    f.write("owner=%s\nrepo=%s\ntoken=\n"
             % (os.environ.get('UPDATE_OWNER', 'sudq666'),
-               os.environ.get('UPDATE_REPO', 'hongguoTV-guomu'),
-               os.environ['GH_TOKEN']))
+               os.environ.get('UPDATE_REPO', 'hongguoTV-guomu')))
 PY
 
 # ---------- 3. 果幕 ----------
