@@ -45,8 +45,9 @@ overlay() { # $1 目标目录  $2 上游根目录  $3 own 清单
     fi
   done < "$own"
 
-  rsync -a --delete --exclude '.git/' "$src/" "$target/"
-  rsync -a "$keep/" "$target/"
+  # 本地为深度改造/重签版：已存在的文件一律保留本地版本，上游仅并入本地没有的新文件；
+  # 不加 --delete 清除本地独有文件，也不覆盖本地已改造文件，避免跟随铺包后字段/类型断链编译失败。
+  rsync -a --ignore-existing --exclude '.git/' "$src/" "$target/"
 }
 
 hsrc=$(fetch_zip N3urda/hongguoTV "$UP_H" "$tmp/hongguo_up")
