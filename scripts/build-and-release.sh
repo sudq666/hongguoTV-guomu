@@ -186,6 +186,7 @@ git checkout -- "$IDUANJU_APK" 2>/dev/null || true
 
 git config user.name "upstream-bot"
 git config user.email "upstream-bot@users.noreply.github.com"
-git add -A
+# 只回写版本台账；出包产物 APK、现场并入的上游文档/杂物不提交进 main
+git add scripts/state.json guomu/pubspec.yaml hongguo/kotlin-tv/app/build.gradle.kts
 git commit -m "chore: 跟随上游出 $vname（$tag）" || echo "没有需要提交的改动"
 git push
