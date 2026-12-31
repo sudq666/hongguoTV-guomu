@@ -80,6 +80,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UP_HONGGUO: ${{ steps.chk.outputs.hongguo }}
           UP_GUOMU: ${{ steps.chk.outputs.guomu }}
+          IDUANJU_TAG: ${{ steps.chk.outputs.iduanju }}
+          IDUANJU_ASSET: ${{ steps.chk.outputs.iduanju_asset }}
+          IDUANJU_SIZE: ${{ steps.chk.outputs.iduanju_size }}
         run: bash scripts/build-and-release.sh
 
       - name: 失败时开 issue
