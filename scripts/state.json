@@ -1,12 +1,12 @@
 {
   "hongguo": "5dd47cc62c0ae95974e2ce87fe53fa564f501cd4",
-  "guomu": "2c1d80bf34b2bb1feeceb029bb0ef25900df6e32",
+  "guomu": "63ac580fbfac09e6bab1c46761833500d82f8506",
   "iduanju": {
-    "tag": "v1.0.45-android",
-    "asset": "video-diy-1.0.45-android.apk",
-    "size": 28206733,
-    "sha256": "475481499f4c7c438a045a0d08aa46eb6ba787c8cfd7883fbaf19c553f9e86ec"
+    "tag": "v1.0.46-android",
+    "asset": "video-diy-1.0.46-android.apk",
+    "size": 28206734,
+    "sha256": "3fa2ce357045949a72195b74882593efb5bcbc0d26c7592f2e0e450d472ea483"
   },
-  "versionCode": 260000035,
-  "versionName": "1.0.21"
+  "versionCode": 260000036,
+  "versionName": "1.0.22"
 }
